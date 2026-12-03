@@ -4,12 +4,10 @@ import { z } from "zod";
 export const pluginConfig = defineSettings({
   id: "config",
   scope: "host",
-  version: 4,
+  version: 5,
   schema: z.object({
     syntaxHighlight: z.boolean().default(true),
     mergeSteps: z.boolean().default(true),
-    /** Max width of chat rows in px; 0 follows Paseo's own content width. */
-    chatMaxWidth: z.number().int().min(0).max(2000).default(0),
     /** CPU/RAM line in the sidebar footer. */
     hostMonitorEnabled: z.boolean().default(true),
     /** Seconds between host usage reads. */
@@ -17,9 +15,11 @@ export const pluginConfig = defineSettings({
   }),
   // v3: the ASCII background feature was removed; drop its settings.
   // v4: host monitor keys added; defaults fill them in.
+  // v5: chat width override removed (Paseo has a native content width setting now).
   migrate: (values) => {
     const v = typeof values === "object" && values !== null ? { ...(values as Record<string, unknown>) } : {};
     for (const key of Object.keys(v)) if (key.startsWith("background")) delete v[key];
+    delete v.chatMaxWidth;
     return v;
   },
 });

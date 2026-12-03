@@ -5,7 +5,6 @@ import { type PluginConfig } from "../shared/config";
 import { useConfigBridge } from "./config";
 
 const NUMBER_LIMITS = {
-  chatMaxWidth: [0, 2000],
   hostMonitorIntervalSeconds: [1, 300],
 } as const;
 
@@ -42,13 +41,6 @@ export function ConfigSettings({ theme }: PluginSurfaceProps) {
             label="Merge steps into one row"
             value={values.mergeSteps}
             onValueChange={(mergeSteps) => save({ mergeSteps })}
-          />
-          <SettingsInput
-            label="Chat width (px)"
-            hint="Max width of chat rows. 0 follows Paseo's own content width."
-            initialValue={String(values.chatMaxWidth)}
-            placeholder="0"
-            onChangeText={saveNumber("chatMaxWidth")}
           />
         </SettingsCard>
       </SettingsSection>

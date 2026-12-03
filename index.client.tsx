@@ -14,7 +14,6 @@ import { StepsItem } from "./client/steps-view";
 import { followPromptSettings } from "./client/quick-prompts/follow";
 import { createPromptPills } from "./client/quick-prompts/pills";
 import { QuickPromptsSettingsScreen } from "./client/quick-prompts/settings-screen";
-import { installChatWidth } from "./client/web";
 
 const stepsSchema = z.object({ head: z.string() });
 
@@ -162,7 +161,6 @@ export default function contribute(client: PluginClientContext) {
     Component: QuickPromptsSettingsScreen,
   });
   client.addSidebarFooterItem({ id: "host-monitor", title: "Host usage", Component: HostMonitorItem });
-  const removeChatWidth = installChatWidth();
   return () => {
     removeAnnotations();
     agents.dispose();
@@ -170,7 +168,6 @@ export default function contribute(client: PluginClientContext) {
     promptsLifetime.abort();
     promptPills.removeAll();
     unsubscribeConfig();
-    removeChatWidth();
     removeTransformers();
     if (staleTimer) clearTimeout(staleTimer);
     for (const stop of followed.values()) stop();

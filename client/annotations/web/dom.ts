@@ -8,7 +8,7 @@
  *
  * The plugin typechecks without the DOM library, so the browser APIs it uses
  * are declared here by hand and reached through `web`. Only code under
- * `client/web` imports this module, and only after `isWebDom()` passed.
+ * `client/annotations/web` imports this module, and only after `isWebDom()` passed.
  *
  * `nearestUnique`, `readPassage`, and the composer editing helpers are adapted
  * from paseo-quote; see NOTICE.md.
