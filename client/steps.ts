@@ -6,6 +6,7 @@
 
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
+import { paseoActionLabel } from "./paseo-tools";
 
 type Item = AgentTimelineItem;
 export type Phase = "streaming" | "complete";
@@ -25,11 +26,22 @@ const TODO_TOOLS = new Set(["todowrite", "todo_write", "update_plan"]);
 // Claude's task tools render nothing natively, so a run must pass over them rather than start one.
 const DROPPED_TOOLS = new Set(["taskcreate", "taskupdate", "tasklist"]);
 const droppedByApp = (item: Item) => item.type === "tool_call" && DROPPED_TOOLS.has(toolName(item));
+// Daemon-projected prompt deliveries: Paseo turns these into their own rows (turn triggers),
+// never group members (its DELIVERED_PROMPT_TOOL_NAMES). `speak` renders natively too.
+const UNGROUPED_TOOLS = new Set([
+  "heartbeat",
+  "agent_message",
+  "agent_finished",
+  "agent_errored",
+  "agent_needs_permission",
+  "agent_closed",
+  "speak",
+]);
 
 export function stepKey(item: Item): string | undefined {
   if (item.type === "tool_call") {
     const name = toolName(item);
-    if (item.detail.type === "plan" || TODO_TOOLS.has(name) || DROPPED_TOOLS.has(name) || name === "agent_message") return undefined;
+    if (item.detail.type === "plan" || TODO_TOOLS.has(name) || DROPPED_TOOLS.has(name) || UNGROUPED_TOOLS.has(name)) return undefined;
     return `t:${item.callId}`;
   }
   if (item.type !== "reasoning") return undefined;
@@ -101,7 +113,8 @@ export function stepRuns(list: readonly Entry[]): Run[] {
   return runs;
 }
 
-const PASEO_TOOL = /^(mcp__paseo(_[a-z0-9_]*)?__.|paseo(_[a-z0-9_]*)?\.|paseo_)/;
+// Bare search-only tools count as searches even without a search detail (Paseo's isSearchCall).
+const SEARCH_TOOL = /(?:^|[_.:/])(?:web_search|llm_context)$/;
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many).replace("#", String(n));
 
 /** "Thought 2 times, edited 1 file and ran 3 commands", in the words and order of Paseo's own groups. */
@@ -112,16 +125,17 @@ export function stepSummary(items: readonly Item[]): string {
   let commands = 0;
   let searches = 0;
   let other = 0;
-  let paseo = 0;
+  const paseoActions = new Map<string, number>();
   for (const item of items) {
     if (item.type === "reasoning") thoughts++;
     if (item.type !== "tool_call") continue;
     const detail = item.detail;
-    if (PASEO_TOOL.test(item.name.trim().toLowerCase())) paseo++;
+    const action = paseoActionLabel(item.name);
+    if (action) paseoActions.set(action, (paseoActions.get(action) ?? 0) + 1);
     else if (detail.type === "edit" || detail.type === "write") edited.add(detail.filePath);
     else if (detail.type === "shell") commands++;
     else if (detail.type === "read") read.add(detail.filePath);
-    else if (detail.type === "search") searches++;
+    else if (detail.type === "search" || SEARCH_TOOL.test(item.name.trim().toLowerCase())) searches++;
     else other++;
   }
   const parts = [
@@ -131,7 +145,10 @@ export function stepSummary(items: readonly Item[]): string {
     read.size && plural(read.size, "read # file", "read # files"),
     searches && plural(searches, "searched # time", "searched # times"),
     other && plural(other, "used # other tool", "used # other tools"),
-    paseo && plural(paseo, "called Paseo # time", "called Paseo # times"),
+    // Paseo's own wording: the lowercased completed label, "×n" past the first.
+    ...[...paseoActions].map(([action, count]) =>
+      count === 1 ? action.toLocaleLowerCase() : `${action.toLocaleLowerCase()} ×${count}`,
+    ),
   ].filter((part): part is string => !!part);
   const text = parts.length > 2 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts.join(" and ");
   return text.charAt(0).toUpperCase() + text.slice(1);

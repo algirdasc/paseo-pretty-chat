@@ -4,8 +4,9 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import { highlightShell, syntaxColors, type Span } from "./highlight";
+import { highlightShell, highlightShellBlock, syntaxColors, type Span } from "./highlight";
 import { useConfigBridge } from "./config";
+import { humanizeToolName, paseoLeafName, paseoToolLabel } from "./paseo-tools";
 import { noteShownAgent, runOf, runVersion, stepSummary, subscribeRun, type Phase } from "./steps";
 
 const MONOSPACE = Platform.select({ ios: "Menlo", default: "monospace" });
@@ -25,11 +26,39 @@ const shortPath = (path: string) => {
   const parts = path.split("/").filter(Boolean);
   return parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : path;
 };
+// shortcut: expanded rows wrap whole commands; past this a wall of text floods the virtual list.
+const WRAPPED_TARGET_MAX = 2000;
+const wrapped = (text: string) => (text.length > WRAPPED_TARGET_MAX ? `${text.slice(0, WRAPPED_TARGET_MAX)}…` : text);
+
+// Paseo's detail.icon names are snake_case; Icon takes Lucide names.
+const DETAIL_ICONS: Record<string, string> = {
+  wrench: "Wrench",
+  square_terminal: "SquareTerminal",
+  eye: "Eye",
+  pencil: "Pencil",
+  search: "Search",
+  bot: "Bot",
+  sparkles: "Sparkles",
+  brain: "Brain",
+  mic_vocal: "MicVocal",
+};
+
+function paseoIcon(toolName: string): string {
+  const leaf = paseoLeafName(toolName) ?? "";
+  if (leaf === "browser_screenshot") return "Camera";
+  if (leaf.startsWith("browser_")) return "AppWindow";
+  return "Wrench";
+}
 
 function describeStep(item: Extract<Item, { type: "tool_call" }>): StepLabel {
   const running = item.status === "running";
   if (item.status === "canceled") return { icon: "CircleSlash", verb: "Canceled", mono: false };
   const detail = item.detail;
+  // Canonical details own their rows; the catalog labels only what the daemon left unknown.
+  if (detail.type === "unknown") {
+    const paseo = paseoToolLabel(item.name, detail.input);
+    if (paseo) return { icon: paseoIcon(item.name), verb: tense(running, paseo.label, paseo.completedLabel), target: paseo.context, mono: false };
+  }
   switch (detail.type) {
     case "shell":
       return { icon: "SquareTerminal", verb: tense(running, "Running", "Ran"), target: firstLine(detail.command), mono: true };
@@ -43,6 +72,12 @@ function describeStep(item: Extract<Item, { type: "tool_call" }>): StepLabel {
       return { icon: "Search", verb: tense(running, "Searching", "Searched"), target: detail.query, mono: true };
     case "fetch":
       return { icon: "Globe", verb: tense(running, "Fetching", "Fetched"), target: detail.url.replace(/^https?:\/\//, "").split("/")[0], mono: true };
+    case "sub_agent":
+      return { icon: "Bot", verb: detail.subAgentType ?? "Task", target: detail.description, mono: false };
+    case "worktree_setup":
+      return { icon: "SquareTerminal", verb: "Worktree setup", target: detail.branchName, mono: true };
+    case "plain_text":
+      return { icon: (detail.icon && DETAIL_ICONS[detail.icon]) || "Wrench", verb: humanizeToolName(item.name), target: detail.label, mono: false };
     default:
       return { icon: "Wrench", verb: tense(running, "Using", "Used"), target: item.name, mono: false };
   }
@@ -65,6 +100,7 @@ function StepRow({
   meta,
   metaColor,
   muted,
+  wrap,
   open,
   onToggle,
 }: {
@@ -78,6 +114,8 @@ function StepRow({
   meta?: string;
   metaColor?: string;
   muted?: boolean;
+  /** Show the whole target instead of one truncated line. */
+  wrap?: boolean;
   open?: boolean;
   onToggle?: () => void;
 }) {
@@ -88,10 +126,10 @@ function StepRow({
       accessibilityRole={onToggle ? "button" : undefined}
       disabled={!onToggle}
       onPress={onToggle}
-      style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5 }}
+      style={{ flexDirection: "row", alignItems: wrap ? "flex-start" : "center", gap: 8, paddingVertical: 5 }}
     >
       <Icon name={icon} size={15} color={iconColor ?? theme.colors.foregroundMuted} />
-      <Text numberOfLines={1} style={{ flexShrink: 1, color: verbColor, fontSize: 13 }}>
+      <Text numberOfLines={wrap ? undefined : 1} style={{ flexShrink: 1, color: verbColor, fontSize: 13 }}>
         {verb}
         {targetSpans ? (
           <Text style={{ fontFamily: MONOSPACE, fontSize: 12, color: theme.colors.foregroundMuted }}>
@@ -142,25 +180,31 @@ function ReasoningStep({ step, phase, theme }: { step: Extract<Item, { type: "re
   );
 }
 
-function StepContent({ step, phase, theme }: { step: Item; phase: Phase; theme: PluginTheme }) {
+function StepContent({ step, phase, theme, wrap }: { step: Item; phase: Phase; theme: PluginTheme; wrap?: boolean }) {
   if (step.type === "reasoning") {
     return <ReasoningStep step={step} phase={phase} theme={theme} />;
   }
   if (step.type === "tool_call") {
     const label = describeStep(step);
     const failed = step.status === "failed";
-    const spans = step.detail.type === "shell" ? highlightShell(firstLine(step.detail.command)) : undefined;
+    const spans =
+      step.detail.type === "shell"
+        ? wrap
+          ? highlightShellBlock(wrapped(step.detail.command))
+          : highlightShell(firstLine(step.detail.command))
+        : undefined;
     return (
       <StepRow
         theme={theme}
         icon={label.icon}
         iconColor={failed ? theme.colors.statusDanger : undefined}
         verb={label.verb}
-        target={label.target}
+        target={label.target && wrap ? wrapped(label.target) : label.target}
         targetSpans={spans}
         mono={label.mono}
         meta={failed ? "failed" : undefined}
         metaColor={failed ? theme.colors.statusDanger : undefined}
+        wrap={wrap}
       />
     );
   }
@@ -190,7 +234,7 @@ export function StepsItem(props: PluginTimelineItemProps<{ head: string }>) {
   if (steps.length === 1) {
     return (
       <View style={cardStyle}>
-        <StepContent step={steps[0]!.item} phase={steps[0]!.phase} theme={theme} />
+        <StepContent step={steps[0]!.item} phase={steps[0]!.phase} theme={theme} wrap />
       </View>
     );
   }
@@ -242,7 +286,7 @@ export function StepsItem(props: PluginTimelineItemProps<{ head: string }>) {
           }}
         >
           {steps.map((step, index) => (
-            <StepContent key={index} step={step.item} phase={step.phase} theme={theme} />
+            <StepContent key={index} step={step.item} phase={step.phase} theme={theme} wrap />
           ))}
         </View>
       ) : null}
