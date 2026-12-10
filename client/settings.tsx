@@ -44,6 +44,16 @@ export function ConfigSettings({ theme }: PluginSurfaceProps) {
           />
         </SettingsCard>
       </SettingsSection>
+      <SettingsSection title="Generative UI">
+        <SettingsCard>
+          <SettingsSwitch
+            label="Generative UI cards"
+            hint="Agents can answer with charts, diagrams, maps, plans and forms in ```ui blocks. Applies to agents created or resumed after the change. More options under Settings → Generative UI."
+            value={values.genui}
+            onValueChange={(genui) => save({ genui })}
+          />
+        </SettingsCard>
+      </SettingsSection>
       <SettingsSection title="Host monitor">
         <SettingsCard>
           <SettingsSwitch

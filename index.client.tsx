@@ -14,6 +14,8 @@ import { StepsItem } from "./client/steps-view";
 import { followPromptSettings } from "./client/quick-prompts/follow";
 import { createPromptPills } from "./client/quick-prompts/pills";
 import { QuickPromptsSettingsScreen } from "./client/quick-prompts/settings-screen";
+import { contributeGenUi } from "./genui/index.client";
+import { GENUI_TEXT_KIND, splitTimelineMessage } from "./genui/shared/segment";
 
 const stepsSchema = z.object({ head: z.string() });
 
@@ -64,6 +66,23 @@ function toRichMessage(item: { text: string; images?: unknown[] }, variant: Data
   };
 }
 
+type AssistantItem = { text: string; images?: unknown[]; messageId?: string };
+
+// ```ui blocks become genui cards. Prose between them stays genui text (the host's own Markdown,
+// streamed) unless it holds a code fence and highlighting is on; then it is a rich-markdown row.
+function toGenUi(item: AssistantItem, phase: "streaming" | "complete") {
+  if (!getConfig().genui || item.images?.length) return undefined;
+  const split = splitTimelineMessage(item.text, phase, item.messageId);
+  if (!split) return undefined;
+  return {
+    items: split.items.map((part) => {
+      const text = part.kind === GENUI_TEXT_KIND ? (part.data as { text: string }).text : undefined;
+      if (text === undefined || !getConfig().syntaxHighlight || !text.includes(FENCE)) return part;
+      return { type: "plugin" as const, kind: "rich-markdown", version: 1, data: { text, variant: "assistant" as const } };
+    }),
+  };
+}
+
 function toMergedStep(item: Parameters<typeof placeStep>[0], phase: "streaming" | "complete") {
   if (!getConfig().mergeSteps) return undefined;
   const placed = placeStep(item, phase);
@@ -78,7 +97,7 @@ export default function contribute(client: PluginClientContext) {
       client.addTimelineTransformer({
         id: "rich-markdown-assistant",
         query: { itemType: "assistant_message" },
-        transform: ({ item }) => toRichMessage(item, "assistant"),
+        transform: ({ item, phase }) => toGenUi(item, phase) ?? toRichMessage(item, "assistant"),
       }),
       client.addTimelineTransformer({
         id: "rich-markdown-user",
@@ -125,6 +144,8 @@ export default function contribute(client: PluginClientContext) {
     removeTransformers = addTransformers();
   });
 
+  const removeGenUi = contributeGenUi(client);
+
   const annotations = new AnnotationStore(client.rpc.bind(client));
   void annotations.load();
   const pills = createComposerPills(client, annotations);
@@ -162,6 +183,7 @@ export default function contribute(client: PluginClientContext) {
   });
   client.addSidebarFooterItem({ id: "host-monitor", title: "Host usage", Component: HostMonitorItem });
   return () => {
+    removeGenUi();
     removeAnnotations();
     agents.dispose();
     pills.dispose();
