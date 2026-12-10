@@ -1,5 +1,5 @@
 import type { PluginTimelineItem } from "@getpaseo/plugin";
-import { findFences } from "./fallback";
+import { findFences } from "../../shared/fences";
 
 export const GENUI_BLOCK_KIND = "genui-block";
 export const GENUI_TEXT_KIND = "genui-text";

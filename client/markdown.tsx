@@ -2,14 +2,28 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { copyText, Markdown, useToast } from "@getpaseo/plugin/client/ui";
 import { useMemo } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { highlightFor, syntaxColors, type SyntaxColors } from "./highlight";
+import { highlightFor, syntaxColors, type Span, type SyntaxColors } from "./highlight";
 import { splitBlocks, type Block } from "./blocks";
 
-const MONOSPACE = Platform.select({ ios: "Menlo", default: "monospace" });
+export const MONOSPACE = Platform.select({ ios: "Menlo", default: "monospace" });
 
-function CodeBlock({ code, lang, theme }: { code: string; lang: string; theme: PluginTheme }) {
+/** Highlighted spans as nested Text, for use inside a styled parent Text. */
+export function SpanText({ spans, colors }: { spans: readonly Span[]; colors: SyntaxColors }) {
+  return spans.map((span, index) =>
+    span.kind ? (
+      <Text key={index} style={{ color: colors[span.kind] }}>
+        {span.text}
+      </Text>
+    ) : (
+      span.text
+    ),
+  );
+}
+
+/** A fenced code block: language, copy, highlighted code. `wrap` soft-wraps prose instead of scrolling. */
+export function CodeBlock({ code, lang, theme, wrap = false }: { code: string; lang: string; theme: PluginTheme; wrap?: boolean }) {
   const toast = useToast();
-  const colors: SyntaxColors = syntaxColors(theme.colors.surface0);
+  const colors = useMemo(() => syntaxColors(theme.colors.surface0), [theme.colors.surface0]);
   const spans = useMemo(() => highlightFor(lang, code), [lang, code]);
   const copy = async () => {
     try {
@@ -19,6 +33,14 @@ function CodeBlock({ code, lang, theme }: { code: string; lang: string; theme: P
       toast.error("Could not copy. Select the text and use Copy.");
     }
   };
+  const body = (
+    <Text
+      selectable
+      style={{ fontFamily: MONOSPACE, fontSize: 13, lineHeight: 19, color: theme.colors.foreground, padding: 12 }}
+    >
+      <SpanText spans={spans} colors={colors} />
+    </Text>
+  );
   return (
     <View
       style={{
@@ -45,28 +67,7 @@ function CodeBlock({ code, lang, theme }: { code: string; lang: string; theme: P
           <Text style={{ color: theme.colors.accent, fontSize: 12 }}>Copy</Text>
         </Pressable>
       </View>
-      <ScrollView horizontal>
-        <Text
-          selectable
-          style={{
-            fontFamily: MONOSPACE,
-            fontSize: 13,
-            lineHeight: 19,
-            color: theme.colors.foreground,
-            padding: 12,
-          }}
-        >
-          {spans.map((span, index) =>
-            span.kind ? (
-              <Text key={index} style={{ color: colors[span.kind] }}>
-                {span.text}
-              </Text>
-            ) : (
-              span.text
-            ),
-          )}
-        </Text>
-      </ScrollView>
+      {wrap ? body : <ScrollView horizontal>{body}</ScrollView>}
     </View>
   );
 }

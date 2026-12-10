@@ -5,11 +5,9 @@ import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { highlightShell, highlightShellBlock, syntaxColors, type Span } from "./highlight";
-import { useConfigBridge } from "./config";
-import { humanizeToolName, paseoLeafName, paseoToolLabel } from "./paseo-tools";
+import { MONOSPACE, SpanText } from "./markdown";
+import { humanizeToolName, paseoLeafName, paseoToolLabel } from "../shared/paseo-tools";
 import { noteShownAgent, runOf, runVersion, stepSummary, subscribeRun, type Phase } from "./steps";
-
-const MONOSPACE = Platform.select({ ios: "Menlo", default: "monospace" });
 
 type Item = AgentTimelineItem;
 
@@ -135,15 +133,7 @@ function StepRow({
         {targetSpans ? (
           <Text style={{ fontFamily: MONOSPACE, fontSize: 12, color: theme.colors.foregroundMuted }}>
             {" "}
-            {targetSpans.map((span, index) =>
-              span.kind ? (
-                <Text key={index} style={{ color: syntax[span.kind] }}>
-                  {span.text}
-                </Text>
-              ) : (
-                span.text
-              ),
-            )}
+            <SpanText spans={targetSpans} colors={syntax} />
           </Text>
         ) : target ? (
           <Text style={{ color: theme.colors.foregroundMuted, fontFamily: mono ? MONOSPACE : undefined, fontSize: mono ? 12 : 13 }}>
@@ -214,7 +204,6 @@ function StepContent({ step, phase, theme, wrap }: { step: Item; phase: Phase; t
 
 export function StepsItem(props: PluginTimelineItemProps<{ head: string }>) {
   const { head } = props.item.data;
-  useConfigBridge();
   const subscribe = useCallback((listener: () => void) => subscribeRun(head, listener), [head]);
   useSyncExternalStore(subscribe, () => runVersion(head));
   const { steps, ms, open: runOpen } = runOf(head);

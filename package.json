@@ -4,12 +4,9 @@
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
-    "OVERVIEW.*.md",
     "NOTICE.md",
-    "index.client.ts",
     "index.client.tsx",
     "index.server.ts",
-    "index.server.tsx",
     "client/",
     "server/",
     "shared/",
@@ -19,8 +16,8 @@
     "images/"
   ],
   "scripts": {
-    "typecheck": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/typescript/bin/tsc --noEmit -p tsconfig.server.json",
-    "test": "vitest run genui"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.20.3",
@@ -30,7 +27,7 @@
     "react": "19.3.1",
     "react-native": "0.88.1",
     "typescript": "^7.0.2",
-    "typescript5": "npm:typescript@^5.9.3",
+    "vite": "^8.4.2",
     "vitest": "^4.1.12",
     "zod": "^4.4.3"
   },

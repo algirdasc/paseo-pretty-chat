@@ -1,15 +1,14 @@
-import { type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { Text } from "react-native";
-import { type PluginConfig } from "../shared/config";
-import { useConfigBridge } from "./config";
+import { pluginConfig, type PluginConfig } from "../shared/config";
 
 const NUMBER_LIMITS = {
   hostMonitorIntervalSeconds: [1, 300],
 } as const;
 
 export function ConfigSettings({ theme }: PluginSurfaceProps) {
-  const settings = useConfigBridge();
+  const settings = useSettings(pluginConfig);
 
   if (settings.status === "loading") {
     return <Text style={{ color: theme.colors.foregroundMuted }}>Loading…</Text>;

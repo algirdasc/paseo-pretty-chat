@@ -126,12 +126,6 @@ export const galleryAudioRpc = defineRpc({
   output: loadedImageSchema,
 });
 
-export const sketchFontRpc = defineRpc({
-  name: "genui.sketch_font",
-  input: z.object({}),
-  output: z.object({ dataUrl: z.string() }),
-});
-
 export const webImageRpc = defineRpc({
   name: "genui.web_image",
   input: z.object({ url: z.string().min(1).max(2048) }),

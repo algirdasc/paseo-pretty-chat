@@ -44,7 +44,7 @@ paseo plugin update pretty-chat
 ```sh
 npm install
 npm run typecheck
-npm test                                          # genui's test suite (vitest)
+npm test                                          # Hermes syntax check + genui's suite (vitest)
 paseo plugin install /path/to/paseo-pretty-chat   # or: paseo plugin reload pretty-chat
 paseo plugin logs pretty-chat
 ```

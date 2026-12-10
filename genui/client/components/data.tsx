@@ -1,4 +1,5 @@
-import { Icon, copyText, useToast } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/react-native";
+import { CodeBlock } from "../../../client/markdown";
 import { InlineMarkdown } from "../markdown";
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -798,68 +799,9 @@ const PROSE_LANGUAGES = new Set(["markdown", "md", "text", "txt"]);
 
 export function Code({ props }: { props: Props }) {
   const { theme } = useUiRuntime();
-  const toast = useToast();
-  const code = text(props.code);
   const language = optionalText(props.language);
   const wrap = language !== null && PROSE_LANGUAGES.has(language.toLowerCase());
-  const codeText = (
-    <Text
-      selectable
-      style={{
-        color: theme.colors.foreground,
-        fontFamily: "monospace",
-        fontSize: 12,
-        lineHeight: 18,
-      }}
-    >
-      {code}
-    </Text>
-  );
-
-  return (
-    <View
-      style={{
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        overflow: "hidden",
-      }}
-    >
-      <View
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-          paddingHorizontal: 10,
-          paddingVertical: 6,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.border,
-        }}
-      >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
-          {language ?? "code"}
-        </Text>
-        <Pressable
-          onPress={() => {
-            void copyText(code).then(
-              () => toast.show("Copied", { variant: "success" }),
-              () => toast.error("Could not copy"),
-            );
-          }}
-        >
-          <Icon name="Copy" size={13} color={theme.colors.foregroundMuted} />
-        </Pressable>
-      </View>
-      {wrap ? (
-        <View style={{ padding: 10 }}>{codeText}</View>
-      ) : (
-        <ScrollView horizontal>
-          <View style={{ padding: 10 }}>{codeText}</View>
-        </ScrollView>
-      )}
-    </View>
-  );
+  return <CodeBlock code={text(props.code)} lang={language ?? ""} theme={theme} wrap={wrap} />;
 }
 
 export function Snippet({ props }: { props: Props }) {

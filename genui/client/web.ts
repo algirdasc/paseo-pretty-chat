@@ -46,6 +46,7 @@ interface WebGlobal {
     dispatchEvent?(event: unknown): boolean;
   };
   readonly PopStateEvent?: new (type: "popstate") => unknown;
+  btoa(data: string): string;
 }
 
 const memoryStore = new Map<string, string>();
@@ -201,8 +202,7 @@ export function openWorkspaceFile(path: string): boolean {
   if (!path.startsWith("/")) return false;
   const match = /^\/h\/[^/]+\/workspace\/[^/]+/.exec(win.location.pathname);
   if (match === null) return false;
-  // Client code typechecks without DOM or Node types; `btoa` exists in every Paseo client runtime.
-  const token = (globalThis as unknown as { btoa(data: string): string }).btoa(unescape(encodeURIComponent(path))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const token = web.btoa(unescape(encodeURIComponent(path))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   win.history.pushState(null, "", `${match[0]}?open=${encodeURIComponent(`file:${token}`)}`);
   win.dispatchEvent(new web.PopStateEvent("popstate"));
   return true;

@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { openExternalUrl } from "@getpaseo/plugin/client";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { CodeBlock } from "../../client/markdown";
 import { parseInline, parseMarkdown, type Block, type Inline } from "../shared/diagram/markdown";
 
 export function MarkdownText({
@@ -59,29 +60,7 @@ function BlockView({
   }
 
   if (block.kind === "code") {
-    return (
-      <View
-        style={{
-          borderRadius: 8,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          backgroundColor: theme.colors.surface2,
-          padding: 10,
-        }}
-      >
-        <Text
-          selectable
-          style={{
-            color: theme.colors.foreground,
-            fontFamily: "monospace",
-            fontSize: 12,
-            lineHeight: 18,
-          }}
-        >
-          {block.text}
-        </Text>
-      </View>
-    );
+    return <CodeBlock code={block.text} lang={block.language} theme={theme} />;
   }
 
   if (block.kind === "heading") {

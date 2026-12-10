@@ -16,8 +16,7 @@ import { TimelineBlockItem, TimelineTextItem } from "./client/live-ui";
 import { registerQueuePills } from "./client/queue-pill";
 import { GenUiSettingsScreen } from "./client/settings";
 
-/** The Gen-UI settings screen id; Pretty Chat links to it from its own screen. */
-export const GENUI_SETTINGS_SCREEN_ID = "genui";
+const GENUI_SETTINGS_SCREEN_ID = "genui";
 
 /**
  * Generative UI surfaces: block/text renderers, gallery, slash commands, reply queue pill.

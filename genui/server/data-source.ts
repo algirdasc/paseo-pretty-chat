@@ -1,4 +1,4 @@
-import { constants, existsSync, readFileSync, readdirSync } from "node:fs";
+import { constants, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir, open, readdir, readFile, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -76,6 +76,18 @@ function contains(root: string, target: string): boolean {
 export function agentStorageDir(agentId: string): string {
   const safeId = agentId.replace(/[^A-Za-z0-9._-]/g, "_");
   return path.join("/tmp/opencode/genui-storage", safeId);
+}
+
+const createdStorageDirs = new Set<string>();
+
+/** The agent's storage dir, created once per process rather than on every file load. */
+export async function ensureAgentStorageDir(agentId: string): Promise<string> {
+  const dir = agentStorageDir(agentId);
+  if (!createdStorageDirs.has(dir)) {
+    await mkdir(dir, { recursive: true }).catch(() => undefined);
+    createdStorageDirs.add(dir);
+  }
+  return dir;
 }
 
 const cwdCache = new Map<string, { at: number; cwd: string | null }>();
@@ -190,9 +202,10 @@ async function readAgentFile(
   requested: string,
   maxBytes: number,
 ): Promise<FileContent> {
-  const storageRoot = agentStorageDir(agentId);
-  await mkdir(storageRoot, { recursive: true }).catch(() => undefined);
-  const workspaceCwd = await resolveAgentCwd(paseo, agentId);
+  const [storageRoot, workspaceCwd] = await Promise.all([
+    ensureAgentStorageDir(agentId),
+    resolveAgentCwd(paseo, agentId),
+  ]);
 
   const inside = (root: string | null, target: string): Attempt[] =>
     root !== null && contains(root, target) ? [{ root, target }] : [];
@@ -293,8 +306,6 @@ export function loadAgentAudio(
   );
 }
 
-let cachedPluginRoot: string | null = null;
-
 /**
  * Pretty Chat vendors genui under `genui/`, so "the plugin root" here is that folder.
  * Only `<pretty-chat>/genui` is accepted, so a standalone genui install is never picked up.
@@ -302,60 +313,52 @@ let cachedPluginRoot: string | null = null;
 const VENDOR_DIR = "genui";
 const PLUGIN_ID = "pretty-chat";
 
-function resolvePluginRoot(): string {
-  if (cachedPluginRoot !== null) return cachedPluginRoot;
+let cachedPluginRoot: string | null = null;
 
-  const isGenUiRoot = (dir: string): boolean => {
-    try {
-      return path.basename(dir) === VENDOR_DIR && existsSync(path.join(dir, "gallery", "Card.ui"));
-    } catch {
-      return false;
+/** Where `<pretty-chat>/genui` might be, most direct first; each source is tried lazily. */
+function* rootCandidates(): Generator<string> {
+  if (typeof import.meta.url === "string" && import.meta.url.startsWith("file:")) {
+    // Unbundled: this file sits in genui/server.
+    let dir = path.dirname(fileURLToPath(import.meta.url));
+    for (let depth = 0; depth < 3; depth++, dir = path.dirname(dir)) {
+      yield dir;
+      yield path.join(dir, VENDOR_DIR);
     }
-  };
-  const found = (dir: string): string => (cachedPluginRoot = dir);
-
-  try {
-    if (typeof import.meta.url === "string" && import.meta.url.startsWith("file:")) {
-      // Unbundled: this file sits in genui/server.
-      let dir = path.dirname(fileURLToPath(import.meta.url));
-      for (let depth = 0; depth < 3; depth++, dir = path.dirname(dir)) {
-        if (isGenUiRoot(dir)) return found(dir);
-        if (isGenUiRoot(path.join(dir, VENDOR_DIR))) return found(path.join(dir, VENDOR_DIR));
-      }
-    }
-  } catch {
-    // Compiled server bundle has no file:// import.meta.url
   }
-
-  if (isGenUiRoot(path.join(process.cwd(), VENDOR_DIR))) return found(path.join(process.cwd(), VENDOR_DIR));
-
+  yield path.join(process.cwd(), VENDOR_DIR);
   const paseoHome = process.env.PASEO_HOME || path.join(os.homedir(), ".paseo");
   try {
-    const raw = readFileSync(path.join(paseoHome, "config.json"), "utf8");
-    const cfg = JSON.parse(raw) as { plugins?: Record<string, { path?: string }> };
-    const entry = cfg.plugins?.[PLUGIN_ID];
-    if (typeof entry?.path === "string" && isGenUiRoot(path.join(entry.path, VENDOR_DIR))) {
-      return found(path.join(entry.path, VENDOR_DIR));
-    }
+    const config = JSON.parse(readFileSync(path.join(paseoHome, "config.json"), "utf8")) as {
+      plugins?: Record<string, { path?: string }>;
+    };
+    const configured = config.plugins?.[PLUGIN_ID]?.path;
+    if (typeof configured === "string") yield path.join(configured, VENDOR_DIR);
   } catch {
-    // Ignore config read failure
+    // No readable config.
   }
-
   try {
     const idPath = path.join(paseoHome, "plugins", PLUGIN_ID);
-    for (const revDir of readdirSync(idPath)) {
-      for (const candidate of [
-        path.join(idPath, revDir, "checkout", VENDOR_DIR),
-        path.join(idPath, revDir, "node_modules", PLUGIN_ID, VENDOR_DIR),
-      ]) {
-        if (isGenUiRoot(candidate)) return found(candidate);
-      }
+    const revisions = readdirSync(idPath)
+      .map((rev) => path.join(idPath, rev))
+      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs); // newest install first
+    for (const rev of revisions) {
+      yield path.join(rev, "checkout", VENDOR_DIR);
+      yield path.join(rev, "node_modules", PLUGIN_ID, VENDOR_DIR);
     }
   } catch {
-    // Ignore scan failure
+    // No installed revisions.
   }
+}
 
-  return path.join(process.cwd(), VENDOR_DIR);
+/** Resolved once per process, miss included, since every gallery RPC asks. */
+function resolvePluginRoot(): string {
+  if (cachedPluginRoot !== null) return cachedPluginRoot;
+  for (const dir of rootCandidates()) {
+    if (path.basename(dir) === VENDOR_DIR && existsSync(path.join(dir, "gallery", "Card.ui"))) {
+      return (cachedPluginRoot = dir);
+    }
+  }
+  return (cachedPluginRoot = path.join(process.cwd(), VENDOR_DIR));
 }
 
 export function packagePath(...parts: string[]): string {
@@ -364,15 +367,6 @@ export function packagePath(...parts: string[]): string {
 
 export function galleryDir(): string {
   return packagePath("gallery");
-}
-
-let sketchFont: Promise<string> | null = null;
-
-export function sketchFontDataUrl(): Promise<string> {
-  sketchFont ??= readFile(packagePath("assets", "fonts", "Excalifont-Regular-latin.woff2")).then(
-    (bytes) => `data:font/woff2;base64,${bytes.toString("base64")}`,
-  );
-  return sketchFont;
 }
 
 const GALLERY_SPEC = /^[A-Za-z0-9][A-Za-z0-9._-]*\.ui$/;

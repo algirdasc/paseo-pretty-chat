@@ -15,6 +15,7 @@ import {
 import { projectRequests, toMarkdownWithProject } from "./core/markdown";
 import { projectRequestKey, type ProjectRequest, type ProjectResult } from "./core/project";
 import type { UiNode } from "./core/types";
+import { findFences } from "../../shared/fences";
 
 type Loader = (request: DataRequest) => Promise<LoadedData>;
 type ImageFinder = (query: string) => Promise<SearchedImage | null>;
@@ -34,36 +35,7 @@ async function rootsMarkdown(roots: readonly UiNode[], find: ImageFinder | undef
   return toMarkdownWithProject(roots, images, new Map(answers));
 }
 
-export interface Fence {
-  open: number;
-  close: number;
-  language: string;
-  body: string;
-  closed: boolean;
-}
-
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})\s*([A-Za-z0-9_-]*)/;
-
-export function findFences(lines: readonly string[]): Fence[] {
-  const fences: Fence[] = [];
-  for (let index = 0; index < lines.length; index++) {
-    const open = FENCE_OPEN.exec(lines[index] ?? "");
-    if (open === null) continue;
-    const marker = open[1] ?? "```";
-    const closing = new RegExp(`^ {0,3}${marker[0] === "`" ? "`" : "~"}{${marker.length},}\\s*$`);
-    let close = index + 1;
-    while (close < lines.length && !closing.test(lines[close] ?? "")) close++;
-    fences.push({
-      open: index,
-      close,
-      language: (open[2] ?? "").toLowerCase(),
-      body: lines.slice(index + 1, close).join("\n"),
-      closed: close < lines.length,
-    });
-    index = close;
-  }
-  return fences;
-}
+export { findFences, type Fence } from "../../shared/fences";
 
 function appPointer(html: string): string {
   const title = /<title>([^<]{1,120})<\/title>/i.exec(html)?.[1]?.trim();

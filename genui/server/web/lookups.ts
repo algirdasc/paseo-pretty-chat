@@ -69,10 +69,9 @@ export interface WebLookups {
   search(query: string): Promise<WebSearch>;
   geocode(name: string, near: Located | null): Promise<WebPlace>;
   tile(z: number, x: number, y: number): Promise<WebImage>;
-  isOn(): boolean;
 }
 
-export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: () => boolean): WebLookups {
+export function createWebLookups(isEnabled: () => Promise<boolean>): WebLookups {
   const cache = new WebCache(CACHE_BYTES);
   const inFlight = new Map<string, Promise<unknown>>();
 
@@ -244,5 +243,5 @@ export function createWebLookups(isEnabled: () => Promise<boolean>, isOnSync: ()
     });
   }
 
-  return { image, search, geocode, tile, isOn: isOnSync };
+  return { image, search, geocode, tile };
 }

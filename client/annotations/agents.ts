@@ -1,5 +1,5 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { logError } from "./log";
+import { logError } from "../log";
 
 export interface AgentObserver {
   upsert(agent: { id: string; workspaceId: string }): void;

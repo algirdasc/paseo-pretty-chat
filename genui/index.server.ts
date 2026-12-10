@@ -1,4 +1,3 @@
-import { mkdir } from "node:fs/promises";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER } from "./shared/fallback";
 import { buildFullInstructions, GENUI_MARKER } from "./shared/instructions";
@@ -21,7 +20,6 @@ import {
   projectPullRequestRpc,
   projectThreadsRpc,
   renderMarkdownRpc,
-  sketchFontRpc,
   uiExamplesRpc,
   webGeocodeRpc,
   webImageRpc,
@@ -31,7 +29,7 @@ import {
 import { GENUI_BLOCK_KIND } from "./shared/segment";
 import { genuiSettings, parseFolders } from "./shared/settings";
 import {
-  agentStorageDir,
+  ensureAgentStorageDir,
   examplesReport,
   listGallery,
   loadAgentAudio,
@@ -42,7 +40,6 @@ import {
   loadGalleryImage,
   readGallerySpec,
   setExtraLoadFolders,
-  sketchFontDataUrl,
 } from "./server/data-source";
 import {
   createProjectReader,
@@ -54,6 +51,7 @@ import {
   readProjectPullRequest,
   readProjectThreads,
 } from "./server/project";
+import { paseoLeafName } from "../shared/paseo-tools";
 import { renderUiTool } from "./server/render-tool";
 import { createWebLookups } from "./server/web/lookups";
 
@@ -71,28 +69,21 @@ Card("Estimate", [
  * repair of broken blocks, and the RPCs the cards load data through. `isEnabled` is Pretty
  * Chat's feature switch; while it is off, agents are not taught or repaired and get no tool.
  */
-export function contributeGenUiServer(server: PluginServerContext, isEnabled: () => Promise<boolean>): () => void {
+export function contributeGenUiServer(server: PluginServerContext, isEnabled: () => boolean): () => void {
   const settings = server.registerSettings(genuiSettings);
-  let webLookupsEnabled = true;
-
-  void settings.read().then((state) => {
+  // Kept current by subscription so hooks that run on every agent and turn never read settings.
+  let values = genuiSettings.schema.parse({});
+  const apply = (state: Awaited<ReturnType<typeof settings.read>>) => {
     if (state.status !== "ready") return;
-    webLookupsEnabled = state.values.webLookups;
-    setExtraLoadFolders(parseFolders(state.values.extraFolders));
-  });
-  const unsubscribeSettings = settings.subscribe((state) => {
-    if (state.status !== "ready") return;
-    webLookupsEnabled = state.values.webLookups;
-    setExtraLoadFolders(parseFolders(state.values.extraFolders));
-  });
+    values = state.values;
+    setExtraLoadFolders(parseFolders(values.extraFolders));
+  };
+  void settings.read().then(apply);
+  const unsubscribeSettings = settings.subscribe(apply);
+  /** Whether agents are taught ```ui blocks, get render_ui, and have broken blocks repaired. */
+  const teaching = () => values.autoInstructions && isEnabled();
 
-  const web = createWebLookups(
-    async () => {
-      const current = await settings.read();
-      return current.status === "ready" ? current.values.webLookups : true;
-    },
-    () => webLookupsEnabled,
-  );
+  const web = createWebLookups(async () => values.webLookups);
 
   const findImage = async (query: string) => {
     const found = await web.search(query);
@@ -100,18 +91,16 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
   };
 
   server.before("agent.create", async ({ request }) => {
-    if (!(await isEnabled())) return;
-    const current = await settings.read();
-    if (current.status === "ready" && !current.values.autoInstructions) return;
-    const webOn = current.status === "ready" ? current.values.webLookups : true;
-    const extraFolders = current.status === "ready" ? parseFolders(current.values.extraFolders) : [];
+    if (!teaching()) return;
     const existing = request.config.systemPrompt ?? "";
     if (existing.includes(GENUI_MARKER)) return;
     return {
       ...request,
       config: {
         ...request.config,
-        systemPrompt: [existing, buildFullInstructions(webOn, extraFolders)].filter(Boolean).join("\n\n"),
+        systemPrompt: [existing, buildFullInstructions(values.webLookups, parseFolders(values.extraFolders))]
+          .filter(Boolean)
+          .join("\n\n"),
       },
     };
   });
@@ -119,10 +108,7 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
   // A ```ui block that fails shows the user an error box. Send the errors back so the
   // agent rewrites the block; one attempt per user message, so a failed fix cannot loop.
   server.on("agent.turn_ended", async (event, { paseo }) => {
-    if (event.outcome.kind !== "completed" || event.agent.parentAgentId) return;
-    if (!(await isEnabled())) return;
-    const current = await settings.read();
-    if (current.status === "ready" && !current.values.autoInstructions) return;
+    if (event.outcome.kind !== "completed" || event.agent.parentAgentId || !teaching()) return;
     const agent = paseo.agents.ref(event.agent.id);
     const page = await agent.timeline.refetch({ direction: "tail", limit: 40 });
     if (page.error) return;
@@ -133,24 +119,22 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
       .slice(lastUser + 1)
       .flatMap((item) => (item.type === "assistant_message" ? [item.text] : []))
       .join("\n\n");
+    if (!reply.includes("```") && !reply.includes("~~~")) return;
     const request = await repairRequest(reply, (req) => loadAgentFile(paseo, event.agent.id, req.path, req));
     if (request !== null) await agent.send(request);
   });
 
   // render_ui only reads files the plugin may already read and adds UI to the chat, so it needs no prompt.
   server.on("agent.permission_requested", async ({ agent, request }, { paseo }) => {
-    if (!/^(mcp__paseo__|paseo\.)render_ui$/.test(request.name)) return;
+    if (paseoLeafName(request.name, request.mcp) !== "render_ui") return;
     await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } });
   });
 
   server.before("agent.session_open", async ({ request }) => {
-    const current = await settings.read();
-    const renderTool = (current.status !== "ready" || current.values.autoInstructions) && (await isEnabled());
-    const storageDir = agentStorageDir(request.agentId);
-    await mkdir(storageDir, { recursive: true }).catch(() => undefined);
+    const storageDir = await ensureAgentStorageDir(request.agentId);
     return {
       ...request,
-      tools: renderTool ? [...request.tools, renderUiTool] : request.tools,
+      tools: teaching() ? [...request.tools, renderUiTool] : request.tools,
       env: {
         ...request.env,
         BB_THREAD_STORAGE: storageDir,
@@ -195,7 +179,6 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
   server.handle(galleryDataRpc, ({ path, raw }) => loadGalleryFile(path, { raw }));
   server.handle(galleryImageRpc, ({ path }) => loadGalleryImage(path));
   server.handle(galleryAudioRpc, ({ path }) => loadGalleryAudio(path));
-  server.handle(sketchFontRpc, async () => ({ dataUrl: await sketchFontDataUrl() }));
 
   server.handle(webImageRpc, ({ url }) => web.image(url));
   server.handle(webSearchRpc, ({ query }) => web.search(query));

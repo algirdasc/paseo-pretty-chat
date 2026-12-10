@@ -22,9 +22,16 @@ export default function contribute(server: PluginServerContext) {
     await annotations.remove(ids);
     return {};
   });
-  const removeGenUi = contributeGenUiServer(server, async () => {
-    const state = await config.read();
-    return state.status !== "ready" || state.values.genui;
-  });
-  return () => removeGenUi();
+  // Cached by subscription: genui's hooks ask on every agent open and every turn.
+  let genuiEnabled = true;
+  const applyConfig = (state: Awaited<ReturnType<typeof config.read>>) => {
+    if (state.status === "ready") genuiEnabled = state.values.genui;
+  };
+  void config.read().then(applyConfig);
+  const unsubscribeConfig = config.subscribe(applyConfig);
+  const removeGenUi = contributeGenUiServer(server, () => genuiEnabled);
+  return () => {
+    unsubscribeConfig();
+    removeGenUi();
+  };
 }

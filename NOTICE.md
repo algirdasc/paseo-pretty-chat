@@ -98,7 +98,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The Generative UI feature (`genui/`) is vendored from paseo-plugin-genui (https://github.com/anh-chu/paseo-plugin-genui, commit cd50b2a) by anh-chu, itself ported from bb-plugin-genui (https://github.com/ComicBit/bb-plugin-genui) by ComicBit, which originated the DSL, component catalog and gallery examples. Both are used under the Apache License, Version 2.0; the full license text is in `genui/LICENSE`, and the changes made here are listed in `genui/README.md`:
+The Generative UI feature (`genui/`, and the fence parser in `shared/fences.ts`) is vendored from paseo-plugin-genui (https://github.com/anh-chu/paseo-plugin-genui, commit cd50b2a) by anh-chu, itself ported from bb-plugin-genui (https://github.com/ComicBit/bb-plugin-genui) by ComicBit, which originated the DSL, component catalog and gallery examples. Both are used under the Apache License, Version 2.0; the full license text is in `genui/LICENSE`, and the changes made here are listed in `genui/README.md`:
 
 ```
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -113,5 +113,3 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ```
-
-Excalifont (`genui/assets/fonts/Excalifont-Regular-latin.woff2`) is licensed under the SIL Open Font License, Version 1.1; see `genui/assets/fonts/Excalifont-OFL.txt`.

@@ -1,21 +1,25 @@
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { View } from "react-native";
+import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
 import { z } from "zod";
 import { observeAgents } from "./client/annotations/agents";
 import { createComposerPills } from "./client/annotations/pill";
-import { AnnotationStore } from "./client/annotations/store";
+import { createAnnotationStore } from "./client/annotations/store";
 import { installWebAnnotations } from "./client/annotations/web";
-import { getConfig, subscribeConfig, useConfigBridge } from "./client/config";
+import { getConfig, pushConfig, subscribeConfig } from "./client/config";
+import { followSettings } from "./client/follow-settings";
 import { HostMonitorItem } from "./client/host-monitor";
 import { MessageBody } from "./client/markdown";
 import { ConfigSettings } from "./client/settings";
 import { followAgent, onShownAgent, onStaleSteps, placeStep, resetMade } from "./client/steps";
 import { StepsItem } from "./client/steps-view";
-import { followPromptSettings } from "./client/quick-prompts/follow";
 import { createPromptPills } from "./client/quick-prompts/pills";
 import { QuickPromptsSettingsScreen } from "./client/quick-prompts/settings-screen";
 import { contributeGenUi } from "./genui/index.client";
 import { GENUI_TEXT_KIND, splitTimelineMessage } from "./genui/shared/segment";
+import { pluginConfig } from "./shared/config";
+import { hasFence } from "./shared/fences";
+import { quickPromptsSettings } from "./shared/prompts";
 
 const stepsSchema = z.object({ head: z.string() });
 
@@ -28,7 +32,6 @@ type Data = z.output<typeof schema>;
 
 // Mirrors Paseo's native user bubble: right-aligned, raised surface, asymmetric top-right corner.
 function RichMessage({ item, theme }: PluginTimelineItemProps<Data>) {
-  useConfigBridge();
   if (item.data.variant === "user") {
     return (
       <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
@@ -48,42 +51,55 @@ function RichMessage({ item, theme }: PluginTimelineItemProps<Data>) {
       </View>
     );
   }
-  return <MessageBody text={item.data.text} theme={theme} />;
+  // The host's testID: annotations tell assistant passages from user ones by it, as on native rows.
+  return (
+    <View testID="assistant-message">
+      <MessageBody text={item.data.text} theme={theme} />
+    </View>
+  );
 }
 
-const FENCE = "```";
 const INLINE_CODE = /`[^`\n]+`/;
+
+type Item = AgentTimelineItem;
+type UserItem = Extract<Item, { type: "user_message" }>;
+type AssistantItem = Extract<Item, { type: "assistant_message" }>;
+type Phase = "streaming" | "complete";
+
+const richMarkdown = (text: string, variant: Data["variant"]) => ({
+  type: "plugin" as const,
+  kind: "rich-markdown",
+  version: 1,
+  data: { text, variant },
+});
 
 // Paseo renders assistant markdown itself, so claim those only for fences (the highlighting is the
 // added value). User bubbles render plain text natively, so claim those for inline code too.
-function toRichMessage(item: { text: string; images?: unknown[] }, variant: Data["variant"]) {
+function toUserMessage(item: UserItem) {
   if (!getConfig().syntaxHighlight) return undefined;
   // Image attachments (Paseo 0.18+) render natively; this renderer would drop them.
   if (item.images?.length) return undefined;
-  if (!item.text.includes(FENCE) && !(variant === "user" && INLINE_CODE.test(item.text))) return undefined;
-  return {
-    items: [{ type: "plugin" as const, kind: "rich-markdown", version: 1, data: { text: item.text, variant } }],
-  };
+  if (!hasFence(item.text) && !INLINE_CODE.test(item.text)) return undefined;
+  return { items: [richMarkdown(item.text, "user")] };
 }
-
-type AssistantItem = { text: string; images?: unknown[]; messageId?: string };
 
 // ```ui blocks become genui cards. Prose between them stays genui text (the host's own Markdown,
 // streamed) unless it holds a code fence and highlighting is on; then it is a rich-markdown row.
-function toGenUi(item: AssistantItem, phase: "streaming" | "complete") {
-  if (!getConfig().genui || item.images?.length) return undefined;
-  const split = splitTimelineMessage(item.text, phase, item.messageId);
-  if (!split) return undefined;
+function toAssistantMessage(item: AssistantItem, phase: Phase) {
+  const { genui, syntaxHighlight } = getConfig();
+  if (!hasFence(item.text)) return undefined;
+  const split = genui ? splitTimelineMessage(item.text, phase, item.messageId) : undefined;
+  if (!split) return syntaxHighlight ? { items: [richMarkdown(item.text, "assistant")] } : undefined;
+  if (!syntaxHighlight) return split;
   return {
     items: split.items.map((part) => {
       const text = part.kind === GENUI_TEXT_KIND ? (part.data as { text: string }).text : undefined;
-      if (text === undefined || !getConfig().syntaxHighlight || !text.includes(FENCE)) return part;
-      return { type: "plugin" as const, kind: "rich-markdown", version: 1, data: { text, variant: "assistant" as const } };
+      return text !== undefined && hasFence(text) ? richMarkdown(text, "assistant") : part;
     }),
   };
 }
 
-function toMergedStep(item: Parameters<typeof placeStep>[0], phase: "streaming" | "complete") {
+function toMergedStep(item: Parameters<typeof placeStep>[0], phase: Phase) {
   if (!getConfig().mergeSteps) return undefined;
   const placed = placeStep(item, phase);
   if (!placed) return undefined;
@@ -91,43 +107,68 @@ function toMergedStep(item: Parameters<typeof placeStep>[0], phase: "streaming" 
   return { items: [{ type: "plugin" as const, kind: "merged-steps", version: 1, data: { head: placed.key } }] };
 }
 
-export default function contribute(client: PluginClientContext) {
-  const addTransformers = () => {
-    const removers = [
-      client.addTimelineTransformer({
-        id: "rich-markdown-assistant",
-        query: { itemType: "assistant_message" },
-        transform: ({ item, phase }) => toGenUi(item, phase) ?? toRichMessage(item, "assistant"),
-      }),
-      client.addTimelineTransformer({
-        id: "rich-markdown-user",
-        query: { itemType: "user_message" },
-        transform: ({ item }) => toRichMessage(item, "user"),
-      }),
-      client.addTimelineTransformer({
-        id: "merged-steps-tool",
-        query: { itemType: "tool_call" },
-        transform: ({ item, phase }) => toMergedStep(item, phase),
-      }),
-      client.addTimelineTransformer({
-        id: "merged-steps-reasoning",
-        query: { itemType: "reasoning" },
-        transform: ({ item, phase }) => toMergedStep(item, phase),
-      }),
-    ];
-    return () => removers.forEach((remove) => void remove());
+/**
+ * Transformers registered together. The SDK has no "transform again" call, so `refresh`
+ * re-registers them, which makes Paseo re-run them over every mounted timeline.
+ */
+function transformerGroup(register: () => Array<() => unknown>) {
+  let removers = register();
+  const remove = () => removers.forEach((removeOne) => void removeOne());
+  return {
+    remove,
+    refresh() {
+      remove();
+      removers = register();
+    },
   };
-  let removeTransformers = addTransformers();
+}
+
+export default function contribute(client: PluginClientContext) {
+  const messages = transformerGroup(() => [
+    client.addTimelineTransformer({
+      id: "rich-markdown-assistant",
+      query: { itemType: "assistant_message" },
+      transform: ({ item, phase }) => toAssistantMessage(item, phase),
+    }),
+    client.addTimelineTransformer({
+      id: "rich-markdown-user",
+      query: { itemType: "user_message" },
+      transform: ({ item }) => toUserMessage(item),
+    }),
+  ]);
+  const steps = transformerGroup(() => [
+    client.addTimelineTransformer({
+      id: "merged-steps-tool",
+      query: { itemType: "tool_call" },
+      transform: ({ item, phase }) => toMergedStep(item, phase),
+    }),
+    client.addTimelineTransformer({
+      id: "merged-steps-reasoning",
+      query: { itemType: "reasoning" },
+      transform: ({ item, phase }) => toMergedStep(item, phase),
+    }),
+  ]);
+  const refreshSteps = () => {
+    resetMade();
+    steps.refresh();
+  };
 
   // A step transformed before its run was known renders wrong until Paseo transforms again; batch those.
   let staleTimer: ReturnType<typeof setTimeout> | undefined;
   onStaleSteps(() => {
     staleTimer ??= setTimeout(() => {
       staleTimer = undefined;
-      resetMade();
-      removeTransformers();
-      removeTransformers = addTransformers();
+      refreshSteps();
     }, 50);
+  });
+
+  // Settings change what the transformers claim; re-register only the group that reads the change.
+  const lifetime = new AbortController();
+  followSettings(client, pluginConfig, pushConfig, lifetime.signal);
+  const unsubscribeConfig = subscribeConfig((previous) => {
+    const next = getConfig();
+    if (next.syntaxHighlight !== previous.syntaxHighlight || next.genui !== previous.genui) messages.refresh();
+    if (next.mergeSteps !== previous.mergeSteps) refreshSteps();
   });
 
   // shortcut: follow every agent whose merged row renders and never unfollow until teardown;
@@ -137,16 +178,9 @@ export default function contribute(client: PluginClientContext) {
     if (!followed.has(agentId)) followed.set(agentId, followAgent(client.paseo, agentId));
   });
 
-  // Settings change what the transformers claim; re-register so Paseo transforms again.
-  const unsubscribeConfig = subscribeConfig(() => {
-    resetMade();
-    removeTransformers();
-    removeTransformers = addTransformers();
-  });
-
   const removeGenUi = contributeGenUi(client);
 
-  const annotations = new AnnotationStore(client.rpc.bind(client));
+  const annotations = createAnnotationStore(client.rpc.bind(client));
   void annotations.load();
   const pills = createComposerPills(client, annotations);
 
@@ -156,8 +190,7 @@ export default function contribute(client: PluginClientContext) {
     send: (agentId, text) => client.paseo.agents.ref(agentId).send(text),
     openSettings: () => client.openSettings(QUICK_PROMPTS_SCREEN_ID),
   });
-  const promptsLifetime = new AbortController();
-  followPromptSettings(client, promptPills, promptsLifetime.signal);
+  followSettings(client, quickPromptsSettings, (values) => promptPills.setSettings(values), lifetime.signal);
 
   // One agent directory fans out to every pill owner.
   const agents = observeAgents(client, {
@@ -187,10 +220,11 @@ export default function contribute(client: PluginClientContext) {
     removeAnnotations();
     agents.dispose();
     pills.dispose();
-    promptsLifetime.abort();
+    lifetime.abort();
     promptPills.removeAll();
     unsubscribeConfig();
-    removeTransformers();
+    messages.remove();
+    steps.remove();
     if (staleTimer) clearTimeout(staleTimer);
     for (const stop of followed.values()) stop();
     followed.clear();
