@@ -5,9 +5,10 @@ import { listAnnotations, removeAnnotations, saveAnnotations } from "./shared/an
 import { pluginConfig } from "./shared/config";
 import { hostStatsRpc } from "./shared/host-stats";
 import { quickPromptsSettings } from "./shared/prompts";
+import { contributeGenUiServer } from "./genui/index.server";
 
 export default function contribute(server: PluginServerContext) {
-  server.registerSettings(pluginConfig);
+  const config = server.registerSettings(pluginConfig);
   server.registerSettings(quickPromptsSettings);
   server.handle(hostStatsRpc, () => readHostStats());
 
@@ -21,5 +22,9 @@ export default function contribute(server: PluginServerContext) {
     await annotations.remove(ids);
     return {};
   });
-  return () => {};
+  const removeGenUi = contributeGenUiServer(server, async () => {
+    const state = await config.read();
+    return state.status !== "ready" || state.values.genui;
+  });
+  return () => removeGenUi();
 }

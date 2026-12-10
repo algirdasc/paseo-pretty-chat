@@ -13,12 +13,14 @@
     "client/",
     "server/",
     "shared/",
+    "genui/",
     "README.md",
     "LICENSE",
     "images/"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json"
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/typescript/bin/tsc --noEmit -p tsconfig.server.json",
+    "test": "vitest run genui"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.20.3",
@@ -28,11 +30,13 @@
     "react": "19.3.1",
     "react-native": "0.88.1",
     "typescript": "^7.0.2",
+    "typescript5": "npm:typescript@^5.9.3",
+    "vitest": "^4.1.12",
     "zod": "^4.4.3"
   },
-  "description": "Paseo plugin: syntax-highlighted code in chat, merged thinking/tool steps, chat annotations, quick prompts, and a host CPU/RAM sidebar line",
+  "description": "Paseo plugin: syntax-highlighted code in chat, merged thinking/tool steps, chat annotations, generative UI cards, quick prompts, and a host CPU/RAM sidebar line",
   "license": "MIT",
-  "author": "Algirdas \u010ci\u010dinskas",
+  "author": "Algirdas Čičinskas",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/algirdasc/paseo-pretty-chat.git"
