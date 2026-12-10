@@ -43,8 +43,8 @@ const DETAIL_ICONS: Record<string, string> = {
   mic_vocal: "MicVocal",
 };
 
-function paseoIcon(toolName: string): string {
-  const leaf = paseoLeafName(toolName) ?? "";
+function paseoIcon(item: Extract<Item, { type: "tool_call" }>): string {
+  const leaf = paseoLeafName(item.name, item.mcp) ?? "";
   if (leaf === "browser_screenshot") return "Camera";
   if (leaf.startsWith("browser_")) return "AppWindow";
   return "Wrench";
@@ -56,8 +56,8 @@ function describeStep(item: Extract<Item, { type: "tool_call" }>): StepLabel {
   const detail = item.detail;
   // Canonical details own their rows; the catalog labels only what the daemon left unknown.
   if (detail.type === "unknown") {
-    const paseo = paseoToolLabel(item.name, detail.input);
-    if (paseo) return { icon: paseoIcon(item.name), verb: tense(running, paseo.label, paseo.completedLabel), target: paseo.context, mono: false };
+    const paseo = paseoToolLabel(item.name, detail.input, item.mcp);
+    if (paseo) return { icon: paseoIcon(item), verb: tense(running, paseo.label, paseo.completedLabel), target: paseo.context, mono: false };
   }
   switch (detail.type) {
     case "shell":
@@ -79,7 +79,8 @@ function describeStep(item: Extract<Item, { type: "tool_call" }>): StepLabel {
     case "plain_text":
       return { icon: (detail.icon && DETAIL_ICONS[detail.icon]) || "Wrench", verb: humanizeToolName(item.name), target: detail.label, mono: false };
     default:
-      return { icon: "Wrench", verb: tense(running, "Using", "Used"), target: item.name, mono: false };
+      // Like the app, name an MCP call by its server and tool rather than the provider's packed name.
+      return { icon: "Wrench", verb: tense(running, "Using", "Used"), target: item.mcp ? `${item.mcp.server}.${item.mcp.tool}` : item.name, mono: false };
   }
 }
 

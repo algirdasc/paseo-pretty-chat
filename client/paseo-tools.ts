@@ -1,4 +1,4 @@
-// Paseo MCP tool labels, ported from Paseo 0.18.2 (Apache-2.0, see NOTICE.md):
+// Paseo MCP tool labels, ported from Paseo 0.20.3 (Apache-2.0, see NOTICE.md):
 // packages/protocol/src/paseo-tool-presentation/catalog.ts and tool-name-normalization.ts,
 // trimmed to what the merged rows render (label, completedLabel, context; no detail specs).
 
@@ -45,7 +45,7 @@ const CATALOG: Record<string, PaseoToolEntry> = {
   send_agent_prompt: { label: "Send message", completedLabel: "Sent message", context: field("prompt") },
   get_agent_status: { label: "Check agent", completedLabel: "Checked agent", context: targetAgent },
   get_agent_activity: { label: "Read agent activity", completedLabel: "Read agent activity", context: targetAgent },
-  list_agents: { label: "List agents", completedLabel: "Listed agents" },
+  list_agents: { label: "List agents", completedLabel: "Listed agents", context: field("query", "workspaceId", "cwd") },
   update_agent: { label: "Update agent", completedLabel: "Updated agent", context: field("name", "agentId") },
   set_agent_mode: { label: "Set agent mode", completedLabel: "Set agent mode", context: field("modeId") },
   cancel_agent: { label: "Cancel agent", completedLabel: "Canceled agent", context: targetAgent },
@@ -60,7 +60,12 @@ const CATALOG: Record<string, PaseoToolEntry> = {
 
   create_workspace: { label: "Create workspace", completedLabel: "Created workspace", context: workspaceContext },
   list_hosts: { label: "List hosts", completedLabel: "Listed hosts" },
-  list_workspaces: { label: "List workspaces", completedLabel: "Listed workspaces" },
+  list_workspaces: {
+    label: "List workspaces",
+    completedLabel: "Listed workspaces",
+    context: field("query", "projectId", "cwd"),
+  },
+  inspect_workspace: { label: "Inspect workspace", completedLabel: "Inspected workspace", context: field("workspaceId") },
   rename_workspace: { label: "Rename workspace", completedLabel: "Renamed workspace", context: field("title") },
   update_workspace: {
     label: "Update workspace",
@@ -128,19 +133,34 @@ const CATALOG: Record<string, PaseoToolEntry> = {
   browser_evaluate: browser("Run JavaScript", "Ran JavaScript", field("function")),
 };
 
-/** The tool name without its Paseo namespace (`mcp__paseo__x`, `paseo.x`, `paseo_x`), else null. */
-export function paseoLeafName(toolName: string): string | null {
+/** The MCP server and tool a call names, when the daemon resolved them (Paseo 0.20+). */
+export interface McpIdentity {
+  server: string;
+  tool: string;
+}
+
+const isPaseoServer = (server: string) => {
+  const normalized = server.trim().toLowerCase();
+  return normalized === "paseo" || normalized.startsWith("paseo_");
+};
+
+/**
+ * The tool name without its Paseo namespace (`mcp__paseo__x`, `paseo.x`, `paseo_x`), else null.
+ * `mcp` decides when the call carries it; the name is read for calls recorded without it.
+ */
+export function paseoLeafName(toolName: string, mcp?: McpIdentity): string | null {
+  if (mcp) return isPaseoServer(mcp.server) ? mcp.tool.trim().toLowerCase() : null;
   const normalized = toolName.trim().toLowerCase();
   if (normalized.includes("__")) {
     const segments = normalized.split("__").filter((segment) => segment.length > 0);
-    if (segments.length >= 3 && segments[0] === "mcp" && (segments[1] === "paseo" || segments[1]!.startsWith("paseo_"))) {
+    if (segments.length >= 3 && segments[0] === "mcp" && isPaseoServer(segments[1]!)) {
       return segments.slice(2).join("__");
     }
     return null;
   }
   if (normalized.includes(".")) {
-    const first = normalized.split(".")[0]!;
-    return first === "paseo" || first.startsWith("paseo_") ? normalized.split(".").slice(1).join(".") : null;
+    const [first, ...rest] = normalized.split(".");
+    return isPaseoServer(first!) ? rest.join(".") : null;
   }
   return normalized.startsWith("paseo_") && !normalized.startsWith("paseo__") ? normalized.slice("paseo_".length) : null;
 }
@@ -175,8 +195,8 @@ export interface PaseoToolLabel {
 }
 
 /** The row label for a Paseo-namespaced call, or null for tools outside the namespace. */
-export function paseoToolLabel(toolName: string, input: unknown): PaseoToolLabel | null {
-  const leaf = paseoLeafName(toolName);
+export function paseoToolLabel(toolName: string, input: unknown, mcp?: McpIdentity): PaseoToolLabel | null {
+  const leaf = paseoLeafName(toolName, mcp);
   if (!leaf) return null;
   const entry = CATALOG[leaf];
   if (!entry) return { label: humanizeToolName(leaf), completedLabel: humanizeToolName(leaf) };
@@ -186,8 +206,8 @@ export function paseoToolLabel(toolName: string, input: unknown): PaseoToolLabel
 }
 
 /** The past-tense action for summaries ("Took screenshot"), or null outside the Paseo namespace. */
-export function paseoActionLabel(toolName: string): string | null {
-  const leaf = paseoLeafName(toolName);
+export function paseoActionLabel(toolName: string, mcp?: McpIdentity): string | null {
+  const leaf = paseoLeafName(toolName, mcp);
   if (!leaf) return null;
   return CATALOG[leaf]?.completedLabel ?? humanizeToolName(leaf);
 }

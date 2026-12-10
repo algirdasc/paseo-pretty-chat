@@ -130,7 +130,7 @@ export function stepSummary(items: readonly Item[]): string {
     if (item.type === "reasoning") thoughts++;
     if (item.type !== "tool_call") continue;
     const detail = item.detail;
-    const action = paseoActionLabel(item.name);
+    const action = paseoActionLabel(item.name, item.mcp);
     if (action) paseoActions.set(action, (paseoActions.get(action) ?? 0) + 1);
     else if (detail.type === "edit" || detail.type === "write") edited.add(detail.filePath);
     else if (detail.type === "shell") commands++;
