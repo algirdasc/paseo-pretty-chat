@@ -1,15 +1,14 @@
-import { type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { Text } from "react-native";
-import { type PluginConfig } from "../shared/config";
-import { useConfigBridge } from "./config";
+import { pluginConfig, type PluginConfig } from "../shared/config";
 
 const NUMBER_LIMITS = {
   hostMonitorIntervalSeconds: [1, 300],
 } as const;
 
 export function ConfigSettings({ theme }: PluginSurfaceProps) {
-  const settings = useConfigBridge();
+  const settings = useSettings(pluginConfig);
 
   if (settings.status === "loading") {
     return <Text style={{ color: theme.colors.foregroundMuted }}>Loading…</Text>;
@@ -41,6 +40,16 @@ export function ConfigSettings({ theme }: PluginSurfaceProps) {
             label="Merge steps into one row"
             value={values.mergeSteps}
             onValueChange={(mergeSteps) => save({ mergeSteps })}
+          />
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title="Generative UI">
+        <SettingsCard>
+          <SettingsSwitch
+            label="Generative UI cards"
+            hint="Agents can answer with charts, diagrams, maps, plans and forms in ```ui blocks. Applies to agents created or resumed after the change. More options under Settings → Generative UI."
+            value={values.genui}
+            onValueChange={(genui) => save({ genui })}
           />
         </SettingsCard>
       </SettingsSection>

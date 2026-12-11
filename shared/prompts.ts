@@ -48,14 +48,6 @@ export const quickPromptsSettings = defineSettings({
 
 export type QuickPromptsSettings = z.output<typeof quickPromptsSettings.schema>;
 
-/** The saved settings from a settings read; stored data that fails validation counts as the defaults. */
-export function settingsFromRead(
-  result: { status: "ready"; values: unknown } | { status: "invalid" },
-): QuickPromptsSettings {
-  const parsed = result.status === "ready" ? quickPromptsSettings.schema.safeParse(result.values).data : undefined;
-  return parsed ?? quickPromptsSettings.schema.parse({});
-}
-
 export function newPromptId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }

@@ -97,3 +97,19 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+The Generative UI feature (`client/genui/`, `server/genui/`, `shared/genui/`, `genui/`, and the fence parser in `shared/fences.ts`) is vendored from paseo-plugin-genui (https://github.com/anh-chu/paseo-plugin-genui, commit cd50b2a) by anh-chu, itself ported from bb-plugin-genui (https://github.com/ComicBit/bb-plugin-genui) by ComicBit, which originated the DSL, component catalog and gallery examples. Both are used under the Apache License, Version 2.0; the full license text is in `genui/LICENSE`, and the changes made here are listed in `genui/README.md`:
+
+```
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```

@@ -12,7 +12,7 @@
 
 import type { Annotation } from "../../../shared/annotations";
 import { formatAnnotations, paragraphAfter } from "../format";
-import { logError } from "../log";
+import { logError } from "../../log";
 import type { AnnotationStore } from "../store";
 import {
   COMPOSER,

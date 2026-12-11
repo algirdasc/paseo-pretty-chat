@@ -21,5 +21,9 @@
     "client/**/*.ts",
     "client/**/*.tsx",
     "shared/**/*.ts"
+  ],
+  "exclude": [
+    "**/*.test.ts",
+    "**/*.test.tsx"
   ]
 }

@@ -5,9 +5,10 @@ import { listAnnotations, removeAnnotations, saveAnnotations } from "./shared/an
 import { pluginConfig } from "./shared/config";
 import { hostStatsRpc } from "./shared/host-stats";
 import { quickPromptsSettings } from "./shared/prompts";
+import { contributeGenUiServer } from "./server/genui";
 
 export default function contribute(server: PluginServerContext) {
-  server.registerSettings(pluginConfig);
+  const config = server.registerSettings(pluginConfig);
   server.registerSettings(quickPromptsSettings);
   server.handle(hostStatsRpc, () => readHostStats());
 
@@ -21,5 +22,16 @@ export default function contribute(server: PluginServerContext) {
     await annotations.remove(ids);
     return {};
   });
-  return () => {};
+  // Cached by subscription: genui's hooks ask on every agent open and every turn.
+  let genuiEnabled = true;
+  const applyConfig = (state: Awaited<ReturnType<typeof config.read>>) => {
+    if (state.status === "ready") genuiEnabled = state.values.genui;
+  };
+  void config.read().then(applyConfig);
+  const unsubscribeConfig = config.subscribe(applyConfig);
+  const removeGenUi = contributeGenUiServer(server, () => genuiEnabled);
+  return () => {
+    unsubscribeConfig();
+    removeGenUi();
+  };
 }

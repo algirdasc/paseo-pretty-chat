@@ -1,7 +1,11 @@
 // The client typechecks without DOM or Node types; every runtime has a console.
-declare const console: { error(...details: unknown[]): void };
+declare const console: { error(...details: unknown[]): void; warn(...details: unknown[]): void };
 
 /** Reports a failure in the app's console, where client plugin logs go. */
 export function logError(message: string, error: unknown): void {
   console.error(`[pretty-chat] ${message}`, error);
+}
+
+export function logWarn(message: string, ...details: unknown[]): void {
+  console.warn(`[pretty-chat] ${message}`, ...details);
 }

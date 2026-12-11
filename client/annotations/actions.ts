@@ -1,6 +1,6 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { buildNewChatSystemPrompt, excerpt, type ChatTurn } from "./format";
-import { logError } from "./log";
+import { logError } from "../log";
 
 type PaseoApi = PluginClientContext["paseo"];
 

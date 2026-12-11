@@ -1,13 +1,12 @@
 // Sidebar footer line with the daemon host's CPU and RAM usage, polled from the server every
-// configured number of seconds. Being mounted full-time, it also bridges the config store.
-import { useRpc, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
+// configured number of seconds.
+import { useRpc, useSettings, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { hostStatsRpc, type HostStats } from "../shared/host-stats";
-import { logError } from "./annotations/log";
-import { DEFAULT_CONFIG } from "../shared/config";
-import { useConfigBridge } from "./config";
+import { logError } from "./log";
+import { DEFAULT_CONFIG, pluginConfig } from "../shared/config";
 
 function formatPercent(value: number): string {
   return `${value < 10 ? value.toFixed(1) : Math.round(value)}%`;
@@ -38,7 +37,7 @@ function Metric({ icon, text, color }: { icon: string; text: string; color: stri
 }
 
 export function HostMonitorItem({ theme }: PluginSidebarItemProps) {
-  const settings = useConfigBridge();
+  const settings = useSettings(pluginConfig);
   const read = useRpc(hostStatsRpc);
   const [stats, setStats] = useState<HostStats | null>(null);
 

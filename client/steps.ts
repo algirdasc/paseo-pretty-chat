@@ -6,7 +6,8 @@
 
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
-import { paseoActionLabel } from "./paseo-tools";
+import { paseoActionLabel, paseoLeafName } from "../shared/paseo-tools";
+import { logWarn } from "./log";
 
 type Item = AgentTimelineItem;
 export type Phase = "streaming" | "complete";
@@ -20,7 +21,9 @@ interface Run {
   open: boolean;
 }
 
-const toolName = (item: Extract<Item, { type: "tool_call" }>) => item.name.trim().replace(/[.\s-]+/g, "_").toLowerCase();
+type ToolCall = Extract<Item, { type: "tool_call" }>;
+
+const toolName = (item: ToolCall) => item.name.trim().replace(/[.\s-]+/g, "_").toLowerCase();
 // What the app turns into its own todo rows; folding the calls too would double them.
 const TODO_TOOLS = new Set(["todowrite", "todo_write", "update_plan"]);
 // Claude's task tools render nothing natively, so a run must pass over them rather than start one.
@@ -37,16 +40,35 @@ const UNGROUPED_TOOLS = new Set([
   "agent_closed",
   "speak",
 ]);
+// Paseo's own MCP tools (`mcp__paseo__speak`) are matched by leaf name, like the app does.
+const isUngrouped = (item: ToolCall, name: string) =>
+  UNGROUPED_TOOLS.has(name) || UNGROUPED_TOOLS.has(paseoLeafName(item.name, item.mcp) ?? "");
 
-export function stepKey(item: Item): string | undefined {
+/** A reasoning key needs 80 words-worth of text; normalizing a bounded prefix keeps it O(1) per chunk. */
+const REASONING_PREFIX = 400;
+
+function computeStepKey(item: Item): string | undefined {
   if (item.type === "tool_call") {
     const name = toolName(item);
-    if (item.detail.type === "plan" || TODO_TOOLS.has(name) || DROPPED_TOOLS.has(name) || UNGROUPED_TOOLS.has(name)) return undefined;
+    if (item.detail.type === "plan" || TODO_TOOLS.has(name) || DROPPED_TOOLS.has(name) || isUngrouped(item, name)) {
+      return undefined;
+    }
     return `t:${item.callId}`;
   }
   if (item.type !== "reasoning") return undefined;
-  const words = item.text.replace(/\s+/g, " ").trim().slice(0, 80);
+  const words = item.text.trimStart().slice(0, REASONING_PREFIX).replace(/\s+/g, " ").trim().slice(0, 80);
   return words ? `r:${words}` : undefined;
+}
+
+// Items are replaced, never mutated (see applyItem), so a key can be cached per item object;
+// rebuilds call this several times per item on every live event.
+const stepKeys = new WeakMap<Item, string | undefined>();
+
+export function stepKey(item: Item): string | undefined {
+  if (stepKeys.has(item)) return stepKeys.get(item);
+  const key = computeStepKey(item);
+  stepKeys.set(item, key);
+  return key;
 }
 
 /** Folds a live timeline event into an agent's list the way the daemon's projection does. */
@@ -319,7 +341,7 @@ export function followAgent(paseo: PluginClientContext["paseo"], agentId: string
       lists.set(agentId, list);
       rebuild(agentId);
     } catch (error) {
-      console.warn("[pretty-chat] Couldn't load the timeline to merge steps", error);
+      logWarn("Couldn't load the timeline to merge steps", error);
     } finally {
       pending = undefined;
     }
@@ -342,7 +364,7 @@ export function followAgent(paseo: PluginClientContext["paseo"], agentId: string
     }
   });
   (subscription as unknown as { ready: Promise<unknown> }).ready.then(load, (error: unknown) =>
-    console.warn("[pretty-chat] Couldn't follow the timeline to merge steps", error),
+    logWarn("Couldn't follow the timeline to merge steps", error),
   );
   return () => {
     if (closed) return;

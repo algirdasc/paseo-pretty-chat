@@ -13,7 +13,7 @@
 
 import { copyText } from "@getpaseo/plugin/client/ui";
 import type { Annotation } from "../../../shared/annotations";
-import { logError } from "../log";
+import { logError } from "../../log";
 import {
   CHAT_SCROLL,
   agentIdAround,
@@ -261,6 +261,7 @@ export function installPopover(actions: PopoverActions): Popover {
     const closing = mode;
     mode = { kind: "hidden" };
     cardChat = null;
+    cardObserver.disconnect();
     cardAnchor = null;
     draft?.clear();
     setBusy(false);
@@ -287,7 +288,7 @@ export function installPopover(actions: PopoverActions): Popover {
   const openCompose = (intent: "add" | "ask", selected: Selected) => {
     mode = { kind: "compose", intent, selected };
     open("card", selected.anchor);
-    cardChat = selected.passage.transcript;
+    watchChat(selected.passage.transcript);
     draft?.clear();
     draft?.add(selected.range);
     title.textContent = intent === "add" ? "Annotate selection" : "Ask about selection";
@@ -316,7 +317,7 @@ export function installPopover(actions: PopoverActions): Popover {
     mode = { kind: "annotation", annotation };
     draft?.clear();
     open("card", reference);
-    cardChat = reference;
+    watchChat(reference);
     const isPending = annotation.status === "pending";
     title.textContent = isPending ? "Annotation" : "Sent annotation";
     showField(isPending);
@@ -482,14 +483,19 @@ export function installPopover(actions: PopoverActions): Popover {
     watchFrame = 0;
     if (cardChat && !(cardChat.isConnected && isVisible(cardChat))) hide();
   };
+  // Page-wide and noisy (React Native Web rewrites class and style constantly), so it runs only
+  // while a card is open: watchChat connects it, hide disconnects it.
+  function watchChat(chat: DomElement) {
+    cardChat = chat;
+    cardObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style", "class"],
+    });
+  }
   const cardObserver = new web.MutationObserver(() => {
     if (cardChat && watchFrame === 0) watchFrame = window.requestAnimationFrame(watchCard);
-  });
-  cardObserver.observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["style", "class"],
   });
 
   return {

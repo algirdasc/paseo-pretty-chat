@@ -7,8 +7,13 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import { promisify } from "node:util";
+import type { HostStats } from "../shared/host-stats";
 
 const execFileAsync = promisify(execFile);
+
+type NetworkRates = NonNullable<HostStats["network"]>;
+
+const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
 interface CpuTimes {
   idle: number;
@@ -31,7 +36,7 @@ function readCpuPercent(): number {
   const times = readCpuTimes();
   const totalDelta = times.total - previous.times.total;
   const idleDelta = times.idle - previous.times.idle;
-  const percent = totalDelta > 0 ? Math.min(100, Math.max(0, (1 - idleDelta / totalDelta) * 100)) : previous.percent;
+  const percent = totalDelta > 0 ? clampPercent((1 - idleDelta / totalDelta) * 100) : previous.percent;
   previous = { times, percent };
   return percent;
 }
@@ -51,7 +56,7 @@ async function readMacMemoryPercent(): Promise<number | null> {
     const compressor = pages.get("Pages occupied by compressor");
     if (!pageSize || anonymous === undefined || wired === undefined || compressor === undefined) return null;
     const used = (anonymous - (pages.get("Pages purgeable") ?? 0) + wired + compressor) * pageSize;
-    return Math.min(100, Math.max(0, (used / os.totalmem()) * 100));
+    return clampPercent((used / os.totalmem()) * 100);
   } catch {
     return null;
   }
@@ -61,7 +66,7 @@ function readLinuxMemoryPercent(): number | null {
   try {
     const match = /^MemAvailable:\s+(\d+) kB/m.exec(readFileSync("/proc/meminfo", "utf8"));
     if (!match) return null;
-    return Math.min(100, Math.max(0, (1 - Number(match[1]) * 1024 / os.totalmem()) * 100));
+    return clampPercent((1 - Number(match[1]) * 1024 / os.totalmem()) * 100);
   } catch {
     return null;
   }
@@ -80,7 +85,7 @@ interface NetworkTotals {
   tx: number;
 }
 
-let previousNetwork: { totals: NetworkTotals; at: number; rates: { rxBytesPerSec: number; txBytesPerSec: number } } | null = null;
+let previousNetwork: { totals: NetworkTotals; at: number; rates: NetworkRates } | null = null;
 
 /** Linux: all interfaces except loopback and the usual virtual ones. */
 function readLinuxNetworkTotals(): NetworkTotals | null {
@@ -137,7 +142,7 @@ async function readMacNetworkTotals(): Promise<NetworkTotals | null> {
 
 const readNetworkTotals = process.platform === "darwin" ? readMacNetworkTotals : process.platform === "linux" ? async () => readLinuxNetworkTotals() : async () => null;
 
-async function readNetworkRates(): Promise<{ rxBytesPerSec: number; txBytesPerSec: number } | null> {
+async function readNetworkRates(): Promise<NetworkRates | null> {
   const totals = await readNetworkTotals();
   if (!totals) return null;
   const now = Date.now();
@@ -158,13 +163,18 @@ async function readNetworkRates(): Promise<{ rxBytesPerSec: number; txBytesPerSe
   return rates;
 }
 
-export async function readHostStats(): Promise<{
-  cpuPercent: number;
-  memoryPercent: number;
-  loadAverage: number;
-  uptimeSeconds: number;
-  network: { rxBytesPerSec: number; txBytesPerSec: number } | null;
-}> {
+/** Every connected client polls; one sample serves them all, so CPU and network deltas span real windows. */
+const SAMPLE_REUSE_MS = 1000;
+let latest: { at: number; stats: Promise<HostStats> } | null = null;
+
+export function readHostStats(): Promise<HostStats> {
+  const now = Date.now();
+  if (latest && now - latest.at < SAMPLE_REUSE_MS) return latest.stats;
+  latest = { at: now, stats: sampleHostStats() };
+  return latest.stats;
+}
+
+async function sampleHostStats(): Promise<HostStats> {
   const [memoryPercent, network] = await Promise.all([readMemoryPercent(), readNetworkRates()]);
   return {
     cpuPercent: readCpuPercent(),
