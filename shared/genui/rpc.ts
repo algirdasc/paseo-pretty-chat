@@ -96,18 +96,6 @@ export const uiExamplesRpc = defineRpc({
   output: z.object({ ok: z.boolean(), text: z.string() }),
 });
 
-export const galleryListRpc = defineRpc({
-  name: "genui.gallery_list",
-  input: z.object({}),
-  output: z.object({ names: z.array(z.string()) }),
-});
-
-export const galleryGetRpc = defineRpc({
-  name: "genui.gallery_get",
-  input: z.object({ name: z.string().min(1).max(200) }),
-  output: z.object({ source: z.string() }),
-});
-
 export const galleryDataRpc = defineRpc({
   name: "genui.gallery_data",
   input: z.object({ path: filePath, raw: z.boolean().optional() }),
@@ -217,15 +205,6 @@ export const projectEnvironmentRpc = defineRpc({
   name: "genui.project_environment",
   input: z.object({ agentId: agentIdSchema, environmentId: z.string().min(1).max(128) }),
   output: z.custom<EnvironmentDetailResult>(),
-});
-
-export const appendDemoRpc = defineRpc({
-  name: "genui.append_demo",
-  input: z.object({
-    agentId: agentIdSchema,
-    component: z.string().max(80).optional(),
-  }),
-  output: z.object({ appended: z.boolean(), name: z.string() }),
 });
 
 export const genuiBlockDataSchema = z.object({

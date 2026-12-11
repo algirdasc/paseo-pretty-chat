@@ -20,7 +20,7 @@ Annotations persist on the host in `<PASEO_HOME>/plugin-data/pretty-chat/annotat
 
 Agents can reply with a ```ui block written in a small component language; the plugin renders it inline as a card — charts, tables, diagrams, maps, plans, decisions, forms, code and project views (changes, commits, pull request, tests), and more. Inputs such as sliders, toggles and choices recompute the card in place with no model call. Buttons either send a reply right away or queue it; queued replies, item comments and edits collect in a composer pill and go out with your next message. Images in cards open in a zoomable fullscreen lightbox.
 
-New agents are taught the language through their system prompt and get a `render_ui` tool; `/genui` teaches an existing agent. If a block fails to render, the plugin sends the errors back once so the agent can fix it. `/genui-gallery` (or the sidebar and Command Center) opens a gallery of every component with live examples and a playground; `/genui-demo` drops an example into the current chat. Turning the feature off stops new instructions, the tool and repairs; ```ui blocks then show as plain code.
+Every agent session is taught the language and gets a `render_ui` tool when it opens, including agents created before the plugin. If a block fails to render, the plugin sends the errors back once so the agent can fix it. Turning the feature off stops the instructions (from the next session open), the tool and repairs; ```ui blocks then show as plain code.
 
 Web lookups (Wikimedia Commons image search, OpenStreetMap map tiles, Photon geocoding) can be turned off on the Generative UI settings page. Vendored from paseo-plugin-genui (Apache-2.0).
 

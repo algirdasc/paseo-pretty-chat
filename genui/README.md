@@ -15,6 +15,8 @@ Inside each folder the layout mirrors upstream, so a sync is mostly a copy. Path
 
 ## Changes from upstream
 
+- Removed the gallery UI (screen, sidebar item, workspace panel, `client/gallery.tsx`, `shared/logic/gallery-search.ts`), the `/genui`, `/genui-demo`, `/genui-gallery` slash commands, their Command Center items, and the `gallery_list`, `gallery_get`, `append_demo` RPCs. `gallery/` stays: `render_ui` examples and gallery data loads read it.
+- Instructions go in through `agent.session_open`'s `appendSystemPrompt` on every interactive open instead of `agent.create`'s saved system prompt, so every agent is taught and the switch applies on the next open.
 - Layout: split across Pretty Chat's `client/`, `server/`, `shared/` as in the table above, with relative imports rewritten to match.
 - `index.client.tsx` / `index.server.ts`: named `contributeGenUi` / `contributeGenUiServer` instead of default exports, called from Pretty Chat's entries. The assistant-message transformer moved to Pretty Chat's `index.client.tsx` (one transformer does genui blocks and syntax highlighting). The server takes `isEnabled`, Pretty Chat's `genui` switch, and skips instructions, the `render_ui` tool and block repair while it is off.
 - Server settings are cached by subscription instead of read on every agent open and turn; `isEnabled` is synchronous. Repair skips replies with no fence before parsing. `render_ui` auto-approval uses `paseoLeafName(name, mcp)` from `../shared/paseo-tools` instead of a name regex.

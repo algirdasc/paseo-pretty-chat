@@ -31,8 +31,8 @@ export function GenUiSettingsScreen({ theme }: PluginSurfaceProps) {
       <SettingsSection title="Agent instructions">
         <SettingsCard>
           <SettingsSwitch
-            label="Automatically teach new agents Generative UI"
-            hint="Appends the 86-component ```ui and ```app reference to new agents' system prompt on creation."
+            label="Teach agents Generative UI"
+            hint="Adds the ```ui and ```app reference and the render_ui tool to every agent's session when it opens."
             value={values.autoInstructions}
             onValueChange={(autoInstructions) => {
               void save({ ...values, autoInstructions }, revision);

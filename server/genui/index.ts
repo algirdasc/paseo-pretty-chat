@@ -1,14 +1,11 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { checkSpec, renderReplyMarkdown, repairRequest, REPAIR_MARKER } from "../../shared/genui/fallback";
-import { buildFullInstructions, GENUI_MARKER } from "../../shared/genui/instructions";
+import { buildFullInstructions } from "../../shared/genui/instructions";
 import {
-  appendDemoRpc,
   checkUiRpc,
   galleryAudioRpc,
   galleryDataRpc,
-  galleryGetRpc,
   galleryImageRpc,
-  galleryListRpc,
   loadAudioRpc,
   loadDataRpc,
   loadImageRpc,
@@ -26,19 +23,16 @@ import {
   webSearchRpc,
   webTileRpc,
 } from "../../shared/genui/rpc";
-import { GENUI_BLOCK_KIND } from "../../shared/genui/segment";
 import { genuiSettings, parseFolders } from "../../shared/genui/settings";
 import {
   ensureAgentStorageDir,
   examplesReport,
-  listGallery,
   loadAgentAudio,
   loadAgentFile,
   loadAgentImage,
   loadGalleryAudio,
   loadGalleryFile,
   loadGalleryImage,
-  readGallerySpec,
   setExtraLoadFolders,
 } from "./data-source";
 import {
@@ -54,15 +48,6 @@ import {
 import { paseoLeafName } from "../../shared/paseo-tools";
 import { renderUiTool } from "./render-tool";
 import { createWebLookups } from "./web/lookups";
-
-const DEFAULT_DEMO_SPEC = `$seats = 10
-$plan = "Pro"
-price = $plan == "Pro" ? 29 : 12
-Card("Estimate", [
-  Row([Choice($plan, ["Basic", "Pro"]), Slider($seats, 1, 50, label: "Seats")]),
-  Metric("Total", "$" + fmt(price * $seats), note: $seats + " seats on " + $plan),
-  Button("Go with " + $plan, Send("Go with " + $plan + " (" + $seats + " seats)"), variant: "primary")
-])`;
 
 /**
  * Generative UI on the daemon: system-prompt instructions, the render_ui tool, the one-shot
@@ -90,21 +75,6 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
     return found.ok ? found.image : null;
   };
 
-  server.before("agent.create", async ({ request }) => {
-    if (!teaching()) return;
-    const existing = request.config.systemPrompt ?? "";
-    if (existing.includes(GENUI_MARKER)) return;
-    return {
-      ...request,
-      config: {
-        ...request.config,
-        systemPrompt: [existing, buildFullInstructions(values.webLookups, parseFolders(values.extraFolders))]
-          .filter(Boolean)
-          .join("\n\n"),
-      },
-    };
-  });
-
   // A ```ui block that fails shows the user an error box. Send the errors back so the
   // agent rewrites the block; one attempt per user message, so a failed fix cannot loop.
   server.on("agent.turn_ended", async (event, { paseo }) => {
@@ -130,11 +100,18 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
     await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } });
   });
 
+  // Every open (create, resume, refresh) gets the instructions and the tool, so agents made
+  // before the plugin or while it was off learn ```ui too. Not saved on the agent: turning
+  // the switch off takes effect on the next open.
   server.before("agent.session_open", async ({ request }) => {
     const storageDir = await ensureAgentStorageDir(request.agentId);
+    const teach = teaching() && request.purpose === "interactive";
     return {
       ...request,
-      tools: teaching() ? [...request.tools, renderUiTool] : request.tools,
+      appendSystemPrompt: teach
+        ? [...(request.appendSystemPrompt ?? []), buildFullInstructions(values.webLookups, parseFolders(values.extraFolders))]
+        : request.appendSystemPrompt,
+      tools: teach ? [...request.tools, renderUiTool] : request.tools,
       env: {
         ...request.env,
         BB_THREAD_STORAGE: storageDir,
@@ -174,8 +151,6 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
 
   server.handle(uiExamplesRpc, ({ components }) => examplesReport(components));
 
-  server.handle(galleryListRpc, async () => ({ names: await listGallery() }));
-  server.handle(galleryGetRpc, async ({ name }) => ({ source: await readGallerySpec(name) }));
   server.handle(galleryDataRpc, ({ path, raw }) => loadGalleryFile(path, { raw }));
   server.handle(galleryImageRpc, ({ path }) => loadGalleryImage(path));
   server.handle(galleryAudioRpc, ({ path }) => loadGalleryAudio(path));
@@ -206,35 +181,6 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
   server.handle(projectEnvironmentRpc, ({ agentId, environmentId }, { paseo }) =>
     readProjectEnvironment(paseo, agentId, environmentId),
   );
-
-  let demoSeq = 0;
-  server.handle(appendDemoRpc, async ({ agentId, component }, { paseo }) => {
-    let code = DEFAULT_DEMO_SPEC;
-    let name = "Estimate";
-    if (component && component.trim() !== "") {
-      try {
-        code = await readGallerySpec(component.trim());
-        name = component.trim();
-      } catch {
-        // Fall back to default demo spec if the named gallery file doesn't exist
-      }
-    }
-    const id = `genui-demo-${Date.now()}-${++demoSeq}`;
-    await paseo.agents.ref(agentId).timeline.append({
-      type: "plugin",
-      id,
-      kind: GENUI_BLOCK_KIND,
-      version: 1,
-      data: {
-        language: "ui",
-        code,
-        complete: true,
-        fenceIndex: 0,
-        messageId: id,
-      },
-    });
-    return { appended: true, name };
-  });
 
   return () => {
     unsubscribeSettings();

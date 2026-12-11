@@ -1,17 +1,10 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import React from "react";
-import { buildFullInstructions } from "../../shared/genui/instructions";
 import {
-  appendDemoRpc,
   genuiBlockDataSchema,
   genuiTextDataSchema,
 } from "../../shared/genui/rpc";
 import { GENUI_BLOCK_KIND, GENUI_TEXT_KIND } from "../../shared/genui/segment";
-import {
-  GalleryScreen,
-  GallerySidebarItem,
-  GalleryWorkspacePanel,
-} from "./gallery";
 import { TimelineBlockItem, TimelineTextItem } from "./live-ui";
 import { registerQueuePills } from "./queue-pill";
 import { GenUiSettingsScreen } from "./settings";
@@ -50,101 +43,11 @@ export function contributeGenUi(client: PluginClientContext): () => void {
     Component: TimelineTextItem,
   });
 
-  client.addScreen({
-    id: "gallery",
-    title: "Gen-UI Gallery",
-    Component: (props) => <GalleryScreen {...props} playAudio={playAudio} />,
-  });
-
-  client.addSidebarHeaderItem({
-    id: "gallery",
-    title: "Gen-UI Gallery",
-    Component: GallerySidebarItem,
-  });
-
-  client.addWorkspacePanel({
-    id: "gallery",
-    title: "Gen-UI Gallery",
-    icon: "LayoutGrid",
-    context: "workspace",
-    locations: ["workspace", "explorer"],
-    Component: (props) => <GalleryWorkspacePanel {...props} playAudio={playAudio} />,
-  });
-
   client.addSettingsScreen({
     id: GENUI_SETTINGS_SCREEN_ID,
     title: "Generative UI",
     icon: "LayoutGrid",
     Component: GenUiSettingsScreen,
-  });
-
-  client.addSlashCommand({
-    name: "genui",
-    description: "Enable Generative UI inline components for this agent",
-    argumentHint: "[prompt]",
-    context: "agent",
-    async onSubmit({ args, paseo, agent }) {
-      const prompt = args.trim()
-        ? `${buildFullInstructions(true)}\n\n${args.trim()}`
-        : `${buildFullInstructions(true)}\n\nAcknowledge briefly and use \`\`\`ui blocks in your replies from now on.`;
-      await paseo.agents.ref(agent.id).send(prompt);
-    },
-  });
-
-  client.addSlashCommand({
-    name: "genui-demo",
-    description: "Insert a live interactive Gen-UI block into this chat",
-    argumentHint: "[ComponentName]",
-    context: "agent",
-    async onSubmit({ args, rpc, agent }) {
-      await rpc(appendDemoRpc, {
-        agentId: agent.id,
-        ...(args.trim() ? { component: args.trim() } : {}),
-      });
-    },
-  });
-
-  client.addSlashCommand({
-    name: "genui-gallery",
-    description: "Open the Gen-UI Gallery (86 components, 170+ examples)",
-    argumentHint: "",
-    context: "workspace",
-    onSubmit({ openScreen }) {
-      openScreen({ screenId: "gallery" });
-    },
-  });
-
-  client.addCommandCenterItem({
-    id: "open-gallery",
-    title: "Gen-UI: Open Component Gallery",
-    icon: "LayoutGrid",
-    keywords: ["genui", "gallery", "charts", "diagrams", "ui"],
-    context: "global",
-    onSelect({ openScreen }) {
-      openScreen({ screenId: "gallery" });
-    },
-  });
-
-  client.addCommandCenterItem({
-    id: "open-workspace-gallery",
-    title: "Gen-UI: Open Gallery Panel in Workspace",
-    icon: "LayoutGrid",
-    keywords: ["genui", "panel", "playground"],
-    context: "workspace",
-    onSelect({ openPanel }) {
-      openPanel("gallery");
-    },
-  });
-
-  client.addCommandCenterItem({
-    id: "insert-demo",
-    title: "Gen-UI: Insert Interactive Demo Block",
-    icon: "Sparkles",
-    keywords: ["genui", "demo", "ui"],
-    context: "agent",
-    async onSelect({ rpc, agent }) {
-      await rpc(appendDemoRpc, { agentId: agent.id });
-    },
   });
 
   client.addCommandCenterItem({
