@@ -15,8 +15,8 @@ import { followAgent, onShownAgent, onStaleSteps, placeStep, resetMade } from ".
 import { StepsItem } from "./client/steps-view";
 import { createPromptPills } from "./client/quick-prompts/pills";
 import { QuickPromptsSettingsScreen } from "./client/quick-prompts/settings-screen";
-import { contributeGenUi } from "./genui/index.client";
-import { GENUI_TEXT_KIND, splitTimelineMessage } from "./genui/shared/segment";
+import { contributeGenUi } from "./client/genui";
+import { GENUI_TEXT_KIND, splitTimelineMessage } from "./shared/genui/segment";
 import { pluginConfig } from "./shared/config";
 import { hasFence } from "./shared/fences";
 import { quickPromptsSettings } from "./shared/prompts";

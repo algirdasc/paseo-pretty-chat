@@ -5,7 +5,7 @@ import { listAnnotations, removeAnnotations, saveAnnotations } from "./shared/an
 import { pluginConfig } from "./shared/config";
 import { hostStatsRpc } from "./shared/host-stats";
 import { quickPromptsSettings } from "./shared/prompts";
-import { contributeGenUiServer } from "./genui/index.server";
+import { contributeGenUiServer } from "./server/genui";
 
 export default function contribute(server: PluginServerContext) {
   const config = server.registerSettings(pluginConfig);

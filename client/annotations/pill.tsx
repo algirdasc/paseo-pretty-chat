@@ -315,7 +315,7 @@ function isHovered(state: PressableStateCallbackType): boolean {
   return "hovered" in state && state.hovered === true;
 }
 
-/** The Tasks and Subagents panel geometry, inside the plugin popover's 12px padding. */
+/** The Tasks and Subagents panel geometry. */
 function createStyles(theme: Theme) {
   const { colors } = theme;
   const row = {
@@ -329,8 +329,9 @@ function createStyles(theme: Theme) {
     borderRadius: 6,
   };
   return {
-    // The host pads popover content by 12px; panels sit 4px from the surface.
-    panel: { marginHorizontal: -12, marginVertical: -8 },
+    // Since Paseo 0.20.3 the popover surface has no padding of its own; rows sit
+    // 4px from its edge (their own margin), the list and footer 4px from top and bottom.
+    panel: { paddingVertical: 4 },
     list: { flexGrow: 0 },
     row,
     rowActive: { ...row, backgroundColor: colors.surface2 },

@@ -2,10 +2,20 @@
 
 Vendored from [anh-chu/paseo-plugin-genui](https://github.com/anh-chu/paseo-plugin-genui) at commit `cd50b2a6b86583eb48915a17d919fd319f0c30ec` (v0.3.3), Apache-2.0 (see `LICENSE` here and `NOTICE.md` at the repo root). Upstream's own credits: DSL, component catalog and gallery examples by [ComicBit/bb-plugin-genui](https://github.com/ComicBit/bb-plugin-genui).
 
-The layout mirrors upstream so a sync is mostly a copy. Not vendored: upstream's README, OVERVIEW, screenshots, icon, and the sketch font with its unused `genui.sketch_font` RPC.
+Paseo (0.20.3+) only builds plugin modules under `client/`, `server/` and `shared/`, so upstream's folders are split across Pretty Chat's:
+
+| Upstream | Here |
+| --- | --- |
+| `client/`, `index.client.tsx` | `client/genui/`, `client/genui/index.tsx` |
+| `server/`, `index.server.ts` | `server/genui/`, `server/genui/index.ts` |
+| `shared/` | `shared/genui/` |
+| `gallery/`, `LICENSE` | `genui/gallery/`, `genui/LICENSE` (this folder) |
+
+Inside each folder the layout mirrors upstream, so a sync is mostly a copy. Paths in the list below are upstream's. Not vendored: upstream's README, OVERVIEW, screenshots, icon, and the sketch font with its unused `genui.sketch_font` RPC.
 
 ## Changes from upstream
 
+- Layout: split across Pretty Chat's `client/`, `server/`, `shared/` as in the table above, with relative imports rewritten to match.
 - `index.client.tsx` / `index.server.ts`: named `contributeGenUi` / `contributeGenUiServer` instead of default exports, called from Pretty Chat's entries. The assistant-message transformer moved to Pretty Chat's `index.client.tsx` (one transformer does genui blocks and syntax highlighting). The server takes `isEnabled`, Pretty Chat's `genui` switch, and skips instructions, the `render_ui` tool and block repair while it is off.
 - Server settings are cached by subscription instead of read on every agent open and turn; `isEnabled` is synchronous. Repair skips replies with no fence before parsing. `render_ui` auto-approval uses `paseoLeafName(name, mcp)` from `../shared/paseo-tools` instead of a name regex.
 - `shared/settings.ts`: settings id `preferences` → `genui` (the settings screen id follows).
@@ -23,4 +33,4 @@ The layout mirrors upstream so a sync is mostly a copy. Not vendored: upstream's
 
 ## Syncing
 
-Copy upstream's `client/`, `server/`, `shared/`, `gallery/`, `index.client.tsx`, `index.server.ts` over this folder, reapply the changes above, then `npm run typecheck && npm test`.
+Copy upstream's folders and entries to the places in the table above, reapply the changes above, then `npm run typecheck && npm test`.

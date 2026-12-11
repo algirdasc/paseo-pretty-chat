@@ -20,11 +20,7 @@
     "index.client.tsx",
     "client/**/*.ts",
     "client/**/*.tsx",
-    "shared/**/*.ts",
-    "genui/index.client.tsx",
-    "genui/client/**/*.ts",
-    "genui/client/**/*.tsx",
-    "genui/shared/**/*.ts"
+    "shared/**/*.ts"
   ],
   "exclude": [
     "**/*.test.ts",

@@ -7,7 +7,7 @@ import { parseSync, Visitor } from "vite";
 import { describe, expect, it } from "vitest";
 
 const root = path.resolve(__dirname, "..");
-const CLIENT_CODE = ["index.client.tsx", "client", "shared", "genui/index.client.tsx", "genui/client", "genui/shared"];
+const CLIENT_CODE = ["index.client.tsx", "client", "shared"];
 
 function sourceFiles(entry: string): string[] {
   if (!statSync(entry).isDirectory()) return [entry];
