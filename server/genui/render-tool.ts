@@ -2,7 +2,7 @@ import { defineAgentTool } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { actionsOnly, specProblems } from "../../shared/genui/fallback";
 import { GENUI_BLOCK_KIND, GENUI_TEXT_KIND } from "../../shared/genui/segment";
-import { loadAgentFile } from "./data-source";
+import { examplesReport, loadAgentFile } from "./data-source";
 
 let seq = 0;
 
@@ -46,5 +46,20 @@ export const renderUiTool = defineAgentTool({
       data: { language: "ui", code: spec, complete: true, fenceIndex: 0, messageId: id },
     });
     return { text: "Shown to the user. Do not repeat its content or mention earlier failed calls." };
+  },
+});
+
+/** Details the system prompt leaves out: a component's arguments, gallery examples and the command that makes its input. */
+export const uiReferenceTool = defineAgentTool({
+  name: "ui_reference",
+  title: "UI reference",
+  description:
+    "Look up ```ui components before first using one from Widgets, Media, Dev, Manage or Evidence: returns each one's signature with notes, how to produce its input, and up to three working examples.",
+  input: z.object({
+    components: z.array(z.string().min(1).max(40)).min(1).max(6).describe("Component names, e.g. [\"Pipeline\", \"Coverage\"]"),
+  }),
+  async execute({ components }) {
+    const report = await examplesReport(components);
+    return report.ok ? { text: report.text } : { isError: true, text: report.text };
   },
 });

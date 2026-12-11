@@ -2,6 +2,7 @@ import { constants, existsSync, readFileSync, readdirSync, statSync } from "node
 import { mkdir, open, readdir, readFile, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { COMMAND_HINTS } from "../../shared/genui/instructions";
 import { fileURLToPath } from "node:url";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { collectLoads, compile, parseDataFile, type LoadedData } from "../../shared/genui/core";
@@ -452,6 +453,7 @@ export async function examplesReport(components: readonly string[]): Promise<{ o
     sections.push(
       [
         `## ${componentSignature(component)}`,
+        ...(COMMAND_HINTS[component] ? [`Input: ${COMMAND_HINTS[component]}`] : []),
         ...(described.length > 0 ? described : ["No example yet."]),
       ].join("\n"),
     );

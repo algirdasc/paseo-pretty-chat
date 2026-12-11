@@ -46,7 +46,7 @@ import {
   readProjectThreads,
 } from "./project";
 import { paseoLeafName } from "../../shared/paseo-tools";
-import { renderUiTool } from "./render-tool";
+import { renderUiTool, uiReferenceTool } from "./render-tool";
 import { createWebLookups } from "./web/lookups";
 
 /**
@@ -94,9 +94,11 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
     if (request !== null) await agent.send(request);
   });
 
-  // render_ui only reads files the plugin may already read and adds UI to the chat, so it needs no prompt.
+  // render_ui only reads files the plugin may already read and adds UI to the chat, and
+  // ui_reference only reads the bundled gallery, so neither needs a prompt.
   server.on("agent.permission_requested", async ({ agent, request }, { paseo }) => {
-    if (paseoLeafName(request.name, request.mcp) !== "render_ui") return;
+    const tool = paseoLeafName(request.name, request.mcp);
+    if (tool !== "render_ui" && tool !== "ui_reference") return;
     await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } });
   });
 
@@ -111,7 +113,7 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
       appendSystemPrompt: teach
         ? [...(request.appendSystemPrompt ?? []), buildFullInstructions(values.webLookups, parseFolders(values.extraFolders))]
         : request.appendSystemPrompt,
-      tools: teach ? [...request.tools, renderUiTool] : request.tools,
+      tools: teach ? [...request.tools, renderUiTool, uiReferenceTool] : request.tools,
       env: {
         ...request.env,
         BB_THREAD_STORAGE: storageDir,

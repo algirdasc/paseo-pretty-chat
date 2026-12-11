@@ -15,9 +15,7 @@ import { COMPONENTS, type ComponentName } from "./core/catalog";
 import { checkSpec, findFences, renderReplyMarkdown } from "./fallback";
 import {
   AGENT_INSTRUCTIONS,
-  CODE_WORK_INSTRUCTIONS,
   UI_REFERENCE,
-  UI_REFERENCE_MORE,
 } from "./instructions";
 import { splitTimelineMessage } from "./segment";
 import {
@@ -36,8 +34,6 @@ describe("paseo-plugin-genui core, instructions, and gallery", () => {
   it("compiles every example in the agent instructions cleanly", () => {
     for (const section of [
       UI_REFERENCE,
-      UI_REFERENCE_MORE,
-      CODE_WORK_INSTRUCTIONS,
       AGENT_INSTRUCTIONS,
     ]) {
       const fences = findFences(section.split("\n")).filter((f) => f.language === "ui");
@@ -306,6 +302,6 @@ describe("Draft", () => {
 
   it("is listed in the agent reference with a rule against markdown Code", () => {
     expect(UI_REFERENCE).toContain("Draft(markdown, title?)");
-    expect(CODE_WORK_INSTRUCTIONS).toContain("Draft(markdown, title)");
+    expect(AGENT_INSTRUCTIONS).toContain("Draft(markdown, title)");
   });
 });
