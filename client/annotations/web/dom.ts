@@ -4,7 +4,9 @@
  * Paseo has no plugin API for chat selections, the message box, or chat
  * decorations, so the web client reads and writes the app's own markup. Every
  * host selector is listed in this file; when a Paseo release renames one, this
- * is the place to fix. Checked against Paseo 0.20.3.
+ * is the place to fix. Checked against Paseo 0.22.2. Tab testids are built from tab
+ * ids (`workspace-tab-<tabId>`, agent tabs `agent_<agentId>`), so they never appear
+ * as literals in the app bundle.
  *
  * The plugin typechecks without the DOM library, so the browser APIs it uses
  * are declared here by hand and reached through `web`. Only code under
