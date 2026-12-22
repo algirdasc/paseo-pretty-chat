@@ -128,7 +128,8 @@ function StepRow({
       style={{ flexDirection: "row", alignItems: wrap ? "flex-start" : "center", gap: 8, paddingVertical: 5 }}
     >
       <Icon name={icon} size={15} color={iconColor ?? theme.colors.foregroundMuted} />
-      <Text numberOfLines={wrap ? undefined : 1} style={{ flexShrink: 1, color: verbColor, fontSize: 13 }}>
+      {/* flex: 1 bounds the label to the free width so numberOfLines can ellipsize it on one line. */}
+      <Text numberOfLines={wrap ? undefined : 1} style={{ flex: 1, color: verbColor, fontSize: 13 }}>
         {verb}
         {targetSpans ? (
           <Text style={{ fontFamily: MONOSPACE, fontSize: 12, color: theme.colors.foregroundMuted }}>
@@ -142,7 +143,6 @@ function StepRow({
           </Text>
         ) : null}
       </Text>
-      <View style={{ flex: 1 }} />
       {meta ? <Text style={{ color: metaColor ?? theme.colors.foregroundMuted, fontSize: 12 }}>{meta}</Text> : null}
       {onToggle ? (
         <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={theme.colors.foregroundMuted} />
