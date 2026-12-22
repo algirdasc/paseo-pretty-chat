@@ -77,10 +77,10 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
 
   // A ```ui block that fails shows the user an error box. Send the errors back so the
   // agent rewrites the block; one attempt per user message, so a failed fix cannot loop.
-  server.on("agent.turn_ended", async (event, { paseo }) => {
-    if (event.outcome.kind !== "completed" || event.agent.parentAgentId || !teaching()) return;
-    const agent = paseo.agents.ref(event.agent.id);
-    const page = await agent.timeline.refetch({ direction: "tail", limit: 40 });
+  const removeTurnHook = server.addHook("agent.turn.after", async ({ agent, outcome }, { paseo }) => {
+    if (outcome.kind !== "completed" || agent.parentAgentId || !teaching()) return;
+    const ref = paseo.agents.ref(agent.id);
+    const page = await ref.timeline.refetch({ direction: "tail", limit: 40 });
     if (page.error) return;
     const items = page.entries.map((entry) => entry.item);
     const lastUser = items.findLastIndex((item) => item.type === "user_message");
@@ -90,13 +90,13 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
       .flatMap((item) => (item.type === "assistant_message" ? [item.text] : []))
       .join("\n\n");
     if (!reply.includes("```") && !reply.includes("~~~")) return;
-    const request = await repairRequest(reply, (req) => loadAgentFile(paseo, event.agent.id, req.path, req));
-    if (request !== null) await agent.send(request);
+    const request = await repairRequest(reply, (req) => loadAgentFile(paseo, agent.id, req.path, req));
+    if (request !== null) await ref.send(request);
   });
 
   // render_ui only reads files the plugin may already read and adds UI to the chat, and
   // ui_reference only reads the bundled gallery, so neither needs a prompt.
-  server.on("agent.permission_requested", async ({ agent, request }, { paseo }) => {
+  const removePermissionHook = server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
     const tool = paseoLeafName(request.name, request.mcp);
     if (tool !== "render_ui" && tool !== "ui_reference") return;
     await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } });
@@ -105,7 +105,7 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
   // Every open (create, resume, refresh) gets the instructions and the tool, so agents made
   // before the plugin or while it was off learn ```ui too. Not saved on the agent: turning
   // the switch off takes effect on the next open.
-  server.before("agent.session_open", async ({ request }) => {
+  const removeSessionOpenHook = server.addHook("agent.open.before", async ({ request }) => {
     const storageDir = await ensureAgentStorageDir(request.agentId);
     const teach = teaching() && request.purpose === "interactive";
     return {
@@ -186,5 +186,8 @@ export function contributeGenUiServer(server: PluginServerContext, isEnabled: ()
 
   return () => {
     unsubscribeSettings();
+    removeTurnHook();
+    removePermissionHook();
+    removeSessionOpenHook();
   };
 }

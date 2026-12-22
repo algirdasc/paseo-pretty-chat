@@ -855,8 +855,9 @@ export async function readProjectEnvironments(
       null;
     if (!ownWorkspace) return demoEnvironments();
 
+    // Since Paseo 0.22 a workspace can belong to no project; null must not match null.
     const projectWorkspaces = workspacesRes.entries.filter(
-      (w) => w.projectId === ownWorkspace.projectId,
+      (w) => ownWorkspace.projectId !== null && w.projectId === ownWorkspace.projectId,
     );
     const environments: EnvironmentInfo[] = await Promise.all(
       projectWorkspaces.map(async (ws): Promise<EnvironmentInfo> => {
